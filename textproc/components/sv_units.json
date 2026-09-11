@@ -29,6 +29,7 @@
     "rule_type": "utterance",
     "input": "(\\b|[0-9,.]+) *MHz(\\.|\\b)",
     "output": "\\1 megahertz",
+    "ignore_case": false,
     "tests": [
       {
 	"from": "10MHz",
@@ -74,6 +75,7 @@
     "rule_type": "utterance",
     "input": "(\\b|[0-9]+) *mm(\\.|\\b)",
     "output": "\\1 millimeter",
+    "ignore_case": false,
     "tests": [
       {
 	"from": "Bordsskivan var 17mm lång",
@@ -196,6 +198,7 @@
     "rule_type": "utterance",
     "input": "(\\b|[0-9,.]+) *MW(\\.|\\b)",
     "output": "\\1 megawatt",
+    "ignore_case": false,
     "tests": [
       {
 	"from": "10MW",
@@ -241,6 +244,7 @@
     "rule_type": "utterance",
     "input": "(\\b|[0-9,.]+) *mW(\\.|\\b)",
     "output": "\\1 milliwatt",
+    "ignore_case": false,
     "tests": [
       {
 	"from": "10.6mW",
@@ -254,8 +258,8 @@
   },
   {
     "rule_type": "utterance",
-    "input": "\\bdg(\\.|\\b)",
-    "output": "decigram",
+    "input": "(\\b|[0-9,.]+) *dg(\\.|\\b)",
+    "output": "\\1 decigram",
     "tests": [
       {
 	"from": "Massan är 123 dg.",
@@ -265,8 +269,8 @@
   },
   {
     "rule_type": "utterance",
-    "input": "\\bmg(\\.|\\b)",
-    "output": "milligram",
+    "input": "(\\b|[0-9,.]+) *mg(\\.|\\b)",
+    "output": "\\1 milligram",
     "tests": [
       {
 	"from": "Massan är 123 mg.",
@@ -276,8 +280,30 @@
   },
   {
     "rule_type": "utterance",
-    "input": "\\bcg(\\.|\\b)",
-    "output": "centigram",
+    "input": "(\\b|[0-9,.]+) *kg(\\.|\\b)",
+    "output": "\\1 kilo",
+    "tests": [
+      {
+	"from": "Massan är 123 kg.",
+	"to": "Massan är 123 kilo"
+      }
+      ]
+  },
+  {
+    "rule_type": "utterance",
+    "input": "(\\b|[0-9,.]+) *hg(\\.|\\b)",
+    "output": "\\1 hekto",
+    "tests": [
+      {
+	"from": "Massan är 123 hg.",
+	"to": "Massan är 123 hekto"
+      }
+      ]
+  },
+  {
+    "rule_type": "utterance",
+    "input": "(\\b|[0-9,.]+) *cg(\\.|\\b)",
+    "output": "\\1 centigram",
     "tests": [
       {
 	"from": "Massan är 123 cg.",
@@ -287,12 +313,27 @@
   },
   {
     "rule_type": "utterance",
-    "input": "\\bha(\\.|\\b)",
-    "output": "hektar",
+    "input": "([0-9,.]+) *m(\\.|\\b)",
+    "output": "\\1 meter",
     "tests": [
       {
-	"from": "Området är 14 ha.",
-	"to": "Området är 14 hektar"
+	"from": "Jag är 3m lång.",
+	"to": "Jag är 3 meter lång."
+      }
+      ]
+  },
+  {
+    "rule_type": "utterance",
+    "input": "([0-9,.]+) ?ha(\\.|\\b)",
+    "output": "\\1 hektar",
+    "tests": [
+      {
+	"from": "Området ska ha ytan 14 ha.",
+	"to": "Området ska ha ytan 14 hektar"
+      },
+      {
+	"from": "Jag vill ha blommig falukorv",
+	"to": "Jag vill ha blommig falukorv"
       }
     ]
   }

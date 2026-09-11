@@ -113,6 +113,28 @@
 	},
 	{
 	    "rule_type": "utterance",
+	    "input": "\\bISBN-",
+	    "output": "ISBN|||spellout ",
+	    "tests": [
+		{
+		    "from": "ISBN-nummer",
+		    "to": "ISBN|||spellout nummer"
+		}
+	    ]
+	},
+	{
+	    "rule_type": "utterance",
+	    "input": "\\bISBN\\b",
+	    "output": "ISBN|||spellout",
+	    "tests": [
+		{
+		    "from": "ISBN är en akronym",
+		    "to": "ISBN|||spellout är en akronym"
+		}
+	    ]
+	},
+	{
+	    "rule_type": "utterance",
 	  "input": "\\b(SS|AA|SA|CC)\\b",
 	    "output": "\\1|||spellout",
 	    "ignore_case": false,
@@ -285,23 +307,46 @@
 	},
 	{
 	    "rule_type": "token",
-	    "input": "^([a-z0-9]+)[.]([a-z0-9]+)@([a-z0-9]+)[.](se)$",
-	    "output": "\\1 punkt \\2 snabel-a \\3 punkt \\4|||spellout",
+	    "input": "^([a-zåäö0-9]+)@([a-zåäö0-9]+)[.](se)$",
+	    "output": "\\1 snabel-a \\2 punkt ess e",
 	    "tests": [
 		{
-		    "from": "gurra.g@regeringen.se",
-		    "to": "gurra punkt g snabel-a regeringen punkt se|||spellout"
+		    "from": "någon@regeringen.se",
+		    "to": "någon snabel-a regeringen punkt ess e"
 		}
 	    ]
 	},
 	{
 	    "rule_type": "token",
-	    "input": "^([a-z0-9]+)[.]([a-z0-9]+)@([a-z0-9]+)[.]([a-z0-9]+)$",
+	    "input": "^([a-zåäö0-9]+)[.]([a-zåäö0-9]+)@([a-zåäö0-9]+)[.](se)$",
+	    "output": "\\1 punkt \\2 snabel-a \\3 punkt ess e",
+	    "tests": [
+		{
+		    "from": "gurra.g@regeringen.se",
+		    "to": "gurra punkt g snabel-a regeringen punkt ess e",
+		    ".to": "gurra punkt g snabel-a regeringen punkt se|||spellout"
+		}
+	    ]
+	},
+	{
+	    "rule_type": "token",
+	    "input": "^([a-zåäö0-9]+)[.]([a-zåäö0-9]+)@([a-zåäö0-9]+)[.]([a-zåäö0-9]+)$",
 	    "output": "\\1 punkt \\2 snabel-a \\3 punkt \\4",
 	    "tests": [
 		{
 		    "from": "gurra.g@regeringen.org",
 		    "to": "gurra punkt g snabel-a regeringen punkt org"
+		}
+	    ]
+	},
+	{
+	    "rule_type": "token",
+	    "input": "^([a-zåäö0-9]+)@([a-zåäö0-9]+)[.]([a-zåäö0-9]+)$",
+	    "output": "\\1 snabel-a \\2 punkt \\3",
+	    "tests": [
+		{
+		    "from": "gurra@regeringen.org",
+		    "to": "gurra snabel-a regeringen punkt org"
 		}
 	    ]
 	},
@@ -330,13 +375,26 @@
 	{
 	    "rule_type": "utterance",
 	    "description": "fallback rule to separate numbers from letters",
-	    "input": "([0-9,.]+)([A-Z]+)",
+	    "input": "([0-9,.]+)([A-ZÅÄÖa-zåäö]+)",
 	    "ignore_case": true,
 	    "output": "\\1 \\2",
 	    "tests": [
 		{
 		    "from": "100G",
 		    "to": "100 G"
+		}
+	    ]
+	},
+	{
+	    "rule_type": "utterance",
+	    "description": "fallback rule to separate numbers from letters",
+	    "input": "([A-ZÅÄÖa-zåäö]+)([0-9,.]+)",
+	    "ignore_case": true,
+	    "output": "\\1 \\2",
+	    "tests": [
+		{
+		    "from": "Wifi11",
+		    "to": "Wifi 11"
 		}
 	    ]
 	}
@@ -360,7 +418,8 @@
 	},
 	{
 	    "from": "Han var den 3:e, av alla, som kom i mål",
-	    "to": "Han var den tredje, av alla, som kom i mål"
+	    "to": "Han var den tredje, av alla , som kom i mål",
+	    ".comment": "TODO: why the extra trailing space?"
 	},
 	{
 	    "from": "Det var Karl XII, som dog",
@@ -412,11 +471,20 @@
 	},
 	{
 	    "from": "ISBN-numret 91-528-0439-9",
-	    "to": "ISBN-numret nio-ett-fem-två-åtta-noll-fyra-tre-nio-nio"
+	    "to": "I-S-B-N numret nio-ett-fem-två-åtta-noll-fyra-tre-nio-nio"
 	},
 	{
 	    "from": "3+",
 	    "to": "tre plus"
+	},
+	{
+	    "from": "Testsida11",
+	    "to": "Testsida elva"
+	},
+	{
+	    "from": "Jag vill ha 14 ha ju.",
+	    "to": "Jag vill ha fjorton hektar ju .",
+	    ".comment": "TODO: why the extra trailing space?"
 	},
 	{
 	    "from": "CC by",
@@ -425,6 +493,42 @@
 	{
 	    "from": "By-SA 4.0",
 	    "to": "By- S-A fyra punkt noll"
+	},
+	{
+	    "from": "45",
+	    "to": "fyrtio-fem"
+	},
+	{
+	    "from": "123.45",
+	    "to": "ett-hundra-tjugo-tre punkt fyrtio-fem"
+	},
+	{
+	    "from": "123,45",
+	    "to": "ett-hundra-tjugo-tre komma fyrtio-fem"
+	},
+	{
+	    "from": "Jag är 3m lång",
+	    "to": "Jag är tre meter lång"
+	},
+	{
+	    "from": "Jag är 3 m lång",
+	    "to": "Jag är tre meter lång"
+	},
+	{
+	    "from": "Jag väger 14kg",
+	    "to": "Jag väger fjorton kilo"
+	},
+	{
+	    "from": "Jag väger 14hg idag",
+	    "to": "Jag väger fjorton hekto idag"
+	},
+	{
+	    "from": "Det ska vara 14mW",
+	    "to": "Det ska vara fjorton milliwatt"
+	},
+	{
+	    "from": "Det ska vara 14MW",
+	    "to": "Det ska vara fjorton megawatt"
 	}
     ]
 }

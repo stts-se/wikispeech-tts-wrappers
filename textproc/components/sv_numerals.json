@@ -34,12 +34,34 @@
   },
   {
     "rule_type": "utterance",
+    "input": "([0-9]+)[.]([0-9]+)",
+    "output": "\\1 punkt \\2",
+    "tests": [
+      {
+	"from": "123.45",
+	"to": "123 punkt 45"
+      }
+    ]
+  },
+  {
+    "rule_type": "utterance",
     "input": "\\b[0]([0-9]+)[,][0]",
     "output": "0|||nodelim \\1 komma 0",
     "tests": [
       {
 	"from": "04,0",
 	"to": "0|||nodelim 4 komma 0"
+      }
+    ]
+  },
+  {
+    "rule_type": "utterance",
+    "input": "([0-9]+)[,]([0-9]+)",
+    "output": "\\1 komma \\2",
+    "tests": [
+      {
+	  "from": "123,45",
+	"to": "123 komma 45"
       }
     ]
   },

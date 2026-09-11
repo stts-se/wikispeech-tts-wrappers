@@ -168,7 +168,6 @@ class Textproc:
         return res
 
     def process_text(self, text: str):
-        #log.debug(f"textproc.process_text called with {text}")
         utts = []
         acc = text
         m = self.sentence_split_re.search(acc)
