@@ -113,28 +113,6 @@
 	},
 	{
 	    "rule_type": "utterance",
-	    "input": "\\bISBN-",
-	    "output": "ISBN|||spellout ",
-	    "tests": [
-		{
-		    "from": "ISBN-nummer",
-		    "to": "ISBN|||spellout nummer"
-		}
-	    ]
-	},
-	{
-	    "rule_type": "utterance",
-	    "input": "\\bISBN\\b",
-	    "output": "ISBN|||spellout",
-	    "tests": [
-		{
-		    "from": "ISBN är en akronym",
-		    "to": "ISBN|||spellout är en akronym"
-		}
-	    ]
-	},
-	{
-	    "rule_type": "utterance",
 	  "input": "\\b(SS|AA|SA|CC)\\b",
 	    "output": "\\1|||spellout",
 	    "ignore_case": false,
@@ -471,7 +449,7 @@
 	},
 	{
 	    "from": "ISBN-numret 91-528-0439-9",
-	    "to": "I-S-B-N numret nio-ett-fem-två-åtta-noll-fyra-tre-nio-nio"
+	    "to": "ISBN-numret nio-ett-fem-två-åtta-noll-fyra-tre-nio-nio"
 	},
 	{
 	    "from": "3+",
