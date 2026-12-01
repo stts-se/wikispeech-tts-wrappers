@@ -184,3 +184,58 @@ def test_en(client2):
 
 def test_eu(client2):
     assert output(client2, "eu_1", "Ramses II.a Egiptoko XIX. dinastiako hirugarren faraoia izan zen")["derived_output_text"] == "Ramses bigarrena Egiptoko hemeretzigarren dinastiako hirugarren faraoia izan zen"
+
+
+# --- bug fixes ---------------------------------------------------------------
+
+def test_abbrev_dot_before_say_as_is_not_full_stop(client2):
+    # the dot after an abbreviation is only kept as a full stop at the end of the utterance,
+    # not at the end of a text stretch followed by say-as/phonemes/alias
+    data = output(client2, "sv_se_1", 'Han sa t.ex. <say-as interpret-as="characters">ABC</say-as> igen')
+    assert data["derived_output_text"] == "Han sa till exempel ABC igen"
+    payload = {"name": "sv_se_1", "input_type": "tokens", "input": [
+        {"type": "text", "text": "Han kom 200 f.Kr."},
+        {"type": "phonemes", "text": "apa", "phonemes": "A: p a"}]}
+    response = client2.post("process_utt", json=payload)
+    assert response.json()["derived_output_text"] == "Han kom två-hundra före Kristus apa"
+
+
+def test_rule_output_with_missing_group_fails_on_load(tmp_path):
+    import json
+    import textproc_gen2
+    rules = {"token_split_re": "[\\s]+", "punctuation_re": "[(),;.?!]+", "tests": [],
+             "rules": [{"rule_type": "abbrev", "input": "{numeric} kHz", "output": "\\1 kilohertz", "tests": []}]}
+    (tmp_path / "bad.json").write_text(json.dumps(rules))
+    with pytest.raises(IOError, match="group"):
+        textproc_gen2.load_textproc("bad", "sv", "bad.json", [str(tmp_path)])
+
+
+def test_invalid_input_gives_400(client2):
+    response = client2.get("/process_utt", params={"name": "sv_se_1", "input": "hej", "input_type": "ssml"})
+    assert response.status_code == 400
+    response = client2.post("process_utt", json={"name": "sv_se_1", "input_type": "text", "input": ["hej"]})
+    assert response.status_code == 400
+    response = client2.post("process_utt", json={"name": "sv_se_1", "input_type": "tokens", "input": [{"type": "phonemes", "text": "apa"}]})
+    assert response.status_code == 400
+    response = client2.post("process_utt", json={"name": "sv_se_1", "input_type": "tokens", "input": [{"type": "foo", "text": "apa"}]})
+    assert response.status_code == 400
+
+
+def test_self_closing_say_as_is_removed(client2):
+    data = output(client2, "sv_se_1", 'Ring <say-as interpret-as="telephone"/> nu')
+    assert data["derived_output_text"] == "Ring nu"
+    assert [t["type"] for t in data["tokens"]] == ["text", "text"]
+
+
+def test_token_rule_replaces_only_start_of_word():
+    import re
+    import textproc_gen2
+    tp = textproc_gen2.load_config("config_mvp3_gen2.json")["sv_se_1"]
+    rule = {"rule_type": "token", "input": "([0-9]+)-([a-z]+)", "output": "\\1 \\2", "tests": []}
+    rule["input_compiled"] = re.compile(rule["input"])
+    assert tp.apply_single_rule(rule, "12-ab-34-cd") == "12 ab-34-cd"
+
+
+def test_derived_input_text_keeps_original_spacing(client2):
+    assert output(client2, "sv_se_1", "By-SA 4.0")["derived_input_text"] == "By-SA 4.0"
+    assert output(client2, "sv_se_1", "Det var karl XII, som dog")["derived_input_text"] == "Det var karl XII, som dog"

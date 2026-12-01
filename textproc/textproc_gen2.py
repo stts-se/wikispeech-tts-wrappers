@@ -55,13 +55,22 @@ PLACEHOLDERS: Final[dict] = {
 
 # Masks tagged words (already final) during matching. Private use character, not \w.
 MASK_CHAR: Final[str] = "\uE000"
+# Appended (for matching only) to a stretch of text that is followed by a say-as,
+# phonemes or alias item, so that $ in a rule doesn't match there: that's not
+# the end of the utterance.
+NOT_END_SENTINEL: Final[str] = " " + MASK_CHAR
 
-SAY_AS_RE: Final[re.Pattern] = re.compile(r"<say-as\b([^>]*)>(.*?)</say-as\s*>", re.DOTALL | re.IGNORECASE)
+# <say-as ...>content</say-as> (group 2 = content), or self-closing <say-as .../> (group 2 = None)
+SAY_AS_RE: Final[re.Pattern] = re.compile(r"<say-as\b([^>]*?)(?:/>|>(.*?)</say-as\s*>)", re.DOTALL | re.IGNORECASE)
 SAY_AS_ATTR_RE: Final[re.Pattern] = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 SAY_AS_PLACEHOLDER: Final[str] = "\uE001{}\uE002"
 SAY_AS_PLACEHOLDER_RE: Final[re.Pattern] = re.compile("\uE001([0-9]+)\uE002")
 
 TEMPLATE_RE: Final[re.Pattern] = re.compile(r"\\(?:([0-9]{1,2})|g<(\w+)>|(.))", re.DOTALL)
+
+
+class InputError(ValueError):
+    """Invalid input to process_utt/process_text (the server returns 400 for this)."""
 
 
 def roman2int(s):
@@ -237,6 +246,7 @@ def load_textproc(name, lang, rules_file, resource_paths):
             r["input_compiled"] = re.compile(r["input_regex"], flags)
         except re.error as e:
             raise IOError(f"Invalid input regexp /{r['input_regex']}/ for rule {r}: {e}")
+        check_output_groups(r)
     comp_delim = rules.get("rbnf_compound_delimiter", None)
     comp_delim_repeated = None if comp_delim is None else re.compile(f"({re.escape(comp_delim)})+")
     return Textproc(
@@ -297,6 +307,22 @@ def expand_template(template: str, m: re.Match, real: str):
         c = x.group(3)
         return {"n": "\n", "t": "\t", "\\": "\\"}.get(c, "\\" + c)
     return TEMPLATE_RE.sub(repl, template)
+
+
+def check_output_groups(rule):
+    """Raise IOError if the rule output refers to a group that the input doesn't have,
+    e.g. \\1 with no (...) in the input. Otherwise this would only fail when a
+    sentence triggers the rule."""
+    rex = rule["input_compiled"]
+    for x in TEMPLATE_RE.finditer(rule["output"]):
+        g = x.group(1) if x.group(1) is not None else x.group(2)
+        if g is None:
+            continue
+        if g.isdigit():
+            if int(g) > rex.groups:
+                raise IOError(f"Output refers to group \\{g}, but the input /{rule['input_regex']}/ has {rex.groups} group(s), in rule {rule.get('id')}: {rule['input']} -> {rule['output']}")
+        elif g not in rex.groupindex:
+            raise IOError(f"Output refers to group <{g}>, which is not in the input /{rule['input_regex']}/, in rule {rule.get('id')}: {rule['input']} -> {rule['output']}")
 
 
 def normalise_space(s: str):
@@ -442,7 +468,11 @@ class Textproc:
         for m in SAY_AS_RE.finditer(text):
             if m.start() > i:
                 items.append({"type": "text", "text": text[i:m.start()]})
-            items.append(self.say_as_item(m.group(1), m.group(2)))
+            if m.group(2) is None:
+                # self-closing <say-as .../>: no content to speak, so the markup is removed
+                log.warning(f"Ignoring self-closing say-as element without content: {m.group(0)}")
+            else:
+                items.append(self.say_as_item(m.group(1), m.group(2)))
             i = m.end()
         if i < len(text):
             items.append({"type": "text", "text": text[i:]})
@@ -464,7 +494,7 @@ class Textproc:
             elif t in ["alias", "phonemes", "say-as"]:
                 segs.append(Segment(orig=item.get("text", ""), cur=item.get("alias", item.get("text", "")), item=item))
             else:
-                raise ValueError(f"Unknown item type: {item}")
+                raise InputError(f"Unknown item type: {item}")
         return segs
 
     @staticmethod
@@ -497,9 +527,14 @@ class Textproc:
             pos += len(txt)
         return "".join(out), offsets
 
-    def apply_utterance_rule(self, rule, run: list):
+    def apply_utterance_rule(self, rule, run: list, at_end=True):
+        """at_end: False if the run is followed by a locked segment (say-as, phonemes, alias),
+        i.e. the end of the run is not the end of the utterance."""
         rex = rule["input_compiled"]
         real, _ = self.join_segments(run, "cur")
+        if not at_end:
+            # matches can't use the sentinel itself (it contains the mask char)
+            real = real + NOT_END_SENTINEL
         masked = mask_tagged(real)
         matches = []
         for m in rex.finditer(masked):
@@ -572,11 +607,22 @@ class Textproc:
         if TAG_DELIM in tok:
             return None
         rex = rule["input_compiled"]
-        if rex.match(tok):
-            return rex.sub(rule["output"], tok)
-        m = self.punctuation_re.match(tok)
-        if m and m.group(2) != "" and m.group(2) != tok and rex.match(m.group(2)):
-            return m.group(1) + rex.sub(rule["output"], m.group(2)) + m.group(3)
+
+        def rewrite(s):
+            # only the match at the start of the word is replaced; the rest of the word is kept
+            m = rex.match(s)
+            if m is None or m.end() == 0:
+                return None
+            return expand_template(rule["output"], m, s) + s[m.end():]
+
+        out = rewrite(tok)
+        if out is not None:
+            return out
+        p = self.punctuation_re.match(tok)
+        if p and p.group(2) != "" and p.group(2) != tok:
+            out = rewrite(p.group(2))
+            if out is not None:
+                return p.group(1) + out + p.group(3)
         return None
 
     def apply_token_rule(self, rule, run: list):
@@ -603,7 +649,7 @@ class Textproc:
             if rule["rule_type"] == "token":
                 run = self.apply_token_rule(rule, run)
             else:  # utterance, acronym, abbrev
-                run = self.apply_utterance_rule(rule, run)
+                run = self.apply_utterance_rule(rule, run, at_end=(b == len(segs)))
             res.extend(run)
             prev = b
         res.extend(segs[prev:])
@@ -671,15 +717,36 @@ class Textproc:
             utts.append(self.process_utt(utt))
         return utts
 
+    @staticmethod
+    def validate_input(input: object, input_type: str):
+        """Return the input as a list of items. Raises InputError for invalid input
+        (the server turns this into a 400 response)."""
+        if input_type == "text":
+            if not isinstance(input, str):
+                raise InputError(f"input_type 'text' requires a string input, got {type(input).__name__}")
+            return [{"type": "text", "text": input}]
+        if not isinstance(input, list):
+            raise InputError(f"input_type '{input_type}' requires a list of items (dicts with 'type' and 'text'), got {type(input).__name__}. For plain text, use input_type 'text'")
+        required = {"text": ["text"], "alias": ["text", "alias"], "phonemes": ["text", "phonemes"], "say-as": ["text"]}
+        for i, item in enumerate(input):
+            if not isinstance(item, dict):
+                raise InputError(f"Input item {i} must be a dict, got {type(item).__name__}: {item}")
+            t = item.get("type")
+            if t not in required:
+                raise InputError(f"Input item {i} has invalid type '{t}' (valid types: {list(required)}): {item}")
+            for k in required[t]:
+                if not isinstance(item.get(k), str):
+                    raise InputError(f"Input item {i} of type '{t}' requires a string '{k}': {item}")
+        return input
+
     def process_utt(self, input: object, input_type="text"):
         log.info(f"textproc_gen2.process_utt called with {input} / {input_type}")
-        if input_type == "text":
-            items = [{"type": "text", "text": input}]
-        else:
-            items = input
+        items = self.validate_input(input, input_type)
         segs = self.items2segments(items)
         segs = self.apply_rules(segs)
         res = self.segments2items(segs)
+        # the input text, with the original spacing (also where rules have split a word)
+        derived_input_text = self.join_segments(segs, "orig")[0]
 
         for i, item in enumerate(res):
             t = item["type"]
@@ -696,11 +763,8 @@ class Textproc:
                 # kept as-is: no rules, no number expansion
                 item["words"] = self.toksplit(item["text"], process_numeral=False)
 
-        derived_input = []
         derived_output = ""
         for item in res:
-            if "text" in item:
-                derived_input.append(item["text"])
             for token in item["words"]:
                 # for punctuation on its own, we use the word attribute
                 if token.get("word", "") == "":
@@ -713,7 +777,7 @@ class Textproc:
         derived_output = derived_output.replace("  ", " ")
         return {
             "input": input,
-            "derived_input_text": " ".join(derived_input),
+            "derived_input_text": derived_input_text,
             "derived_output_text": derived_output.strip(),
             "tokens": res,
         }

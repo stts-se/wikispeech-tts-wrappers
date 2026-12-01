@@ -60,6 +60,15 @@ class UttRequest(BaseModel):
 
     #input: str = "jag föddes på S/S Norrskär och S/S Storskär, 1984 bl.a. och det var kul sa Karl XII och Gustav XVI både 1:a och 2:a gången också!"
 
+def call_textproc(fn, *args):
+    """Call a textproc function; invalid input gives a 400 response instead of a 500."""
+    try:
+        return fn(*args)
+    except textproc.InputError as e:
+        log.error(f"Invalid input: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.post("/process_utt")
 async def process_utt_as_post(request: UttRequest):
     if textprocs is None:
@@ -69,7 +78,7 @@ async def process_utt_as_post(request: UttRequest):
         log.error(msg)
         raise HTTPException(status_code=404, detail=msg)
     comp = textprocs[request.name]
-    res = comp.process_utt(request.input,request.input_type)
+    res = call_textproc(comp.process_utt, request.input, request.input_type)
     return res
 
 
@@ -82,7 +91,7 @@ async def process_utt(name: str = "sv_se_1", input: str = "Karl XII, t.ex., kom 
         log.error(msg)
         raise HTTPException(status_code=404, detail=msg)
     comp = textprocs[name]
-    res = comp.process_utt(input,input_type)
+    res = call_textproc(comp.process_utt, input, input_type)
     return res
 
 
@@ -97,7 +106,7 @@ async def process_text(
         log.error(msg)
         raise HTTPException(status_code=404, detail=msg)
     comp = textprocs[name]
-    res = comp.process_text(input)
+    res = call_textproc(comp.process_text, input)
     return res
 
 
