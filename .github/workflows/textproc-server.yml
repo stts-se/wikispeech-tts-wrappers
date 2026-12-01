@@ -4,9 +4,9 @@ name: Textproc server
 
 on:
   push:
-    branches: [ "main", "mvp_may_2026" ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ "main", "mvp_may_2026" ]
+    branches: [ "main" ]
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
     - name: Start server
       run: |
         cd textproc
-        uvicorn textproc_server:app --env-file config_sample.env --port 8011 &
+        uvicorn textproc_server:app --env-file config_latest.env --port 8011 &
         sleep 10
 
     - name: Ping server
