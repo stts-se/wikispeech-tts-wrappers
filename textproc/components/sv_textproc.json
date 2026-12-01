@@ -353,7 +353,7 @@
 	{
 	    "rule_type": "utterance",
 	    "description": "fallback rule to separate numbers from letters",
-	    "input": "([0-9,.]+)([A-ZÅÄÖa-zåäö]+)",
+	    "input": "([0-9]+(?:[.,][0-9]+)*)([A-ZÅÄÖa-zåäö]+)",
 	    "ignore_case": true,
 	    "output": "\\1 \\2",
 	    "tests": [
@@ -366,7 +366,7 @@
 	{
 	    "rule_type": "utterance",
 	    "description": "fallback rule to separate numbers from letters",
-	    "input": "([A-ZÅÄÖa-zåäö]+)([0-9,.]+)",
+	    "input": "([A-ZÅÄÖa-zåäö]+)([0-9]+(?:[.,][0-9]+)*)",
 	    "ignore_case": true,
 	    "output": "\\1 \\2",
 	    "tests": [
@@ -396,8 +396,7 @@
 	},
 	{
 	    "from": "Han var den 3:e, av alla, som kom i mål",
-	    "to": "Han var den tredje, av alla , som kom i mål",
-	    ".comment": "TODO: why the extra trailing space?"
+	    "to": "Han var den tredje, av alla, som kom i mål"
 	},
 	{
 	    "from": "Det var Karl XII, som dog",
@@ -461,8 +460,7 @@
 	},
 	{
 	    "from": "Jag vill ha 14 ha ju.",
-	    "to": "Jag vill ha fjorton hektar ju .",
-	    ".comment": "TODO: why the extra trailing space?"
+	    "to": "Jag vill ha fjorton hektar ju."
 	},
 	{
 	    "from": "CC by",

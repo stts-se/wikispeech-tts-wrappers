@@ -1,6 +1,17 @@
 [
   {
     "rule_type": "utterance",
+    "input": "\\b([1-9][0-9]+)-(åring.*)\\b",
+    "output": "\\1|||nodelim \\2",
+    "tests": [
+      {
+	"from": "27-åringen gav sig ut den 24.",
+	"to": "27|||nodelim åringen gav sig ut den 24."
+      }
+    ]
+  },
+  {
+    "rule_type": "utterance",
     "input": "\\b([0-9]+)[.][0]",
     "output": "\\1 punkt 0",
     "tests": [
