@@ -13,14 +13,14 @@
             "lang": "sv",
             "enabled": true,
             "load_on_startup": true,
-            "rules": "sv_textproc_gen2.json"
+            "rules": "sv_textproc.json"
         },
         {
             "name": "en_1",
             "lang": "en",
             "enabled": true,
             "load_on_startup": true,
-            "rules": "en_textproc_gen2.json"
+            "rules": "en_textproc.json"
         },
         {
             "name": "eu_1",
@@ -30,5 +30,5 @@
             "rules": "eu_textproc.json"
         }
     ],
-    "_comment_gen2": "Config for textproc_server_gen2. Uses *_gen2.json rule files with the new rule types acronym/abbrev (not loadable by the old textproc.py)."
+    "_comment": "Config for textproc_server gen2. Uses gen2 style rule files with the new rule types acronym/abbrev (not loadable by textproc_gen1.py)."
 }

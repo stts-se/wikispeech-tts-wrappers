@@ -1,4 +1,5 @@
-# For usage info, se README.md
+# Generation 2 of textproc_server_gen1.py, using textproc.py. For usage info, see README.md
+# uvicorn textproc_server:app --env-file config_latest.env --port 8011
 
 import os
 import sys
@@ -28,7 +29,7 @@ async def lifespan(app: FastAPI):
     global textprocs, vInfo
     textprocs = textproc.load_config(json_config)
     startedAt = release.genStartedAtString()
-    vInfo = release.versionInfo("textproc",startedAt)
+    vInfo = release.versionInfo("textproc_gen2",startedAt)
     errs_total = []
     fail = False
     for tpname in textprocs:
@@ -52,10 +53,21 @@ class UttRequest(BaseModel):
         {'text': 'jag heter', 'type': 'text'},
         {'text': 'Karl XII', 'type': 'alias', 'alias': 'Karl den tolfte'},
         {'text': 'och jag är en', 'type': 'text'},
-        {'text': 'apa', 'type': 'phonemes', 'phonemes': '"" A: . p a'}
+        {'text': 'apa', 'type': 'phonemes', 'phonemes': '"" A: . p a'},
+        {'text': 'och', 'type': 'text'},
+        {'text': '1994', 'type': 'say-as', 'interpret-as': 'characters'}
     ]
 
     #input: str = "jag föddes på S/S Norrskär och S/S Storskär, 1984 bl.a. och det var kul sa Karl XII och Gustav XVI både 1:a och 2:a gången också!"
+
+def call_textproc(fn, *args):
+    """Call a textproc function; invalid input gives a 400 response instead of a 500."""
+    try:
+        return fn(*args)
+    except textproc.InputError as e:
+        log.error(f"Invalid input: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
 
 @app.post("/process_utt")
 async def process_utt_as_post(request: UttRequest):
@@ -66,7 +78,7 @@ async def process_utt_as_post(request: UttRequest):
         log.error(msg)
         raise HTTPException(status_code=404, detail=msg)
     comp = textprocs[request.name]
-    res = comp.process_utt(request.input,request.input_type)
+    res = call_textproc(comp.process_utt, request.input, request.input_type)
     return res
 
 
@@ -79,7 +91,7 @@ async def process_utt(name: str = "sv_se_1", input: str = "Karl XII, t.ex., kom 
         log.error(msg)
         raise HTTPException(status_code=404, detail=msg)
     comp = textprocs[name]
-    res = comp.process_utt(input,input_type)
+    res = call_textproc(comp.process_utt, input, input_type)
     return res
 
 
@@ -94,7 +106,7 @@ async def process_text(
         log.error(msg)
         raise HTTPException(status_code=404, detail=msg)
     comp = textprocs[name]
-    res = comp.process_text(input)
+    res = call_textproc(comp.process_text, input)
     return res
 
 

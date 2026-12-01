@@ -9,14 +9,14 @@
 	    "lang": "sv",
 	    "enabled": true,
 	    "load_on_startup": true,
-	    "rules": "sv_textproc.json"
+	    "rules": "sv_textproc_gen1.json"
 	},
 	{
 	    "name": "en_1",
 	    "lang": "en",
 	    "enabled": true,
 	    "load_on_startup": true,
-	    "rules": "en_textproc.json"
+	    "rules": "en_textproc_gen1.json"
 	}
     ]
 }

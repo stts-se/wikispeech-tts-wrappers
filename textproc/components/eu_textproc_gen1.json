@@ -1,0 +1,305 @@
+{
+	"rbnf_lang": "eu",
+	"rbnf_file": "eu_rbnf.xml",
+	"sentence_split_re": "([.?!]) +([A-Z0-9]+)",
+	"token_split_re": "[\\s]+",
+	"punctuation_re": "[(),;.¿?¡!-\"”“':]+",
+	"rbnf_compound_delimiter": "-",
+	"fail_on_error": true,
+	"rules": [
+		{
+			"rule_type": "utterance",
+			"comment": "Ordinal abbreviation: number/Roman numeral + .a (with case endings), e.g. V.a = bosgarrena, 3.ari = hirugarrenari (Euskaltzaindia rule 203, sections 3.1.2 and 5)",
+			"input": "\\b([0-9]+|[IVXLCDM]+)\\.(a|ak|ari|aren|an|ean|ek|ekin|etik|era|ko)\\b",
+			"output": "\\1|||ordinal|||nodelim \\2",
+			"ignore_case": false,
+			"tests": [
+				{
+					"from": "Karlos V.a",
+					"to": "Karlos V|||ordinal|||nodelim a"
+				},
+				{
+					"from": "3.a",
+					"to": "3|||ordinal|||nodelim a"
+				},
+				{
+					"from": "21.ean",
+					"to": "21|||ordinal|||nodelim ean"
+				}
+			]
+		},
+		{
+			"rule_type": "utterance",
+			"comment": "Ordinal with only a dot, followed by a lowercase word: XX. mendea = hogeigarren mendea, 1. solairua = lehen solairua, 2025. urtean (Euskaltzaindia rule 203, section 5). A following lowercase word is required so that a sentence-final dot is not read as an ordinal",
+			"input": "\\b([0-9]+|[IVXLCDM]+)\\.\\s+([a-zñ][\\w]*)",
+			"output": "\\1|||ordinal \\2",
+			"ignore_case": false,
+			"tests": [
+				{
+					"from": "XX. mendea",
+					"to": "XX|||ordinal mendea"
+				},
+				{
+					"from": "2. eta 3. ataletan",
+					"to": "2|||ordinal eta 3|||ordinal ataletan"
+				}
+			]
+		},
+		{
+			"rule_type": "utterance",
+			"comment": "Numbers ending in 'hamar' (x10, x30, x50, x70, x90) double the final r before a vowel-initial case ending: 10etik = hamarretik",
+			"input": "\\b([0-9]*[13579]0)(a|ak|an|ari|aren|arekin|arentzat|ean|eko|etik|era|ek|ei|en|ekin|entzat|etan|etako|etatik|etara)\\b",
+			"output": "\\1|||nodelim r\\2",
+			"tests": [
+				{
+					"from": "10etik",
+					"to": "10|||nodelim retik"
+				},
+				{
+					"from": "1990ean",
+					"to": "1990|||nodelim rean"
+				}
+			]
+		},
+		{
+			"rule_type": "utterance",
+			"comment": "Numbers ending in hiru/lau (3, 4) keep the old final r in the plural: 3ak = hirurak, 4ek = laurek, 3etan = hiruretan (Euskaltzaindia rule 203, section 12.2)",
+			"input": "\\b([0-9]*[34])(ak|ek|ei|en|ekin|entzat|etan|etako|etatik|etara)\\b",
+			"output": "\\1|||nodelim r\\2",
+			"tests": [
+				{
+					"from": "3ak",
+					"to": "3|||nodelim rak"
+				},
+				{
+					"from": "24etan",
+					"to": "24|||nodelim retan"
+				}
+			]
+		},
+		{
+			"rule_type": "utterance",
+			"comment": "Case ending starting with a vowel: uses the rbnf ruleset spellout-stem, which drops a final -a (a + a = a, a + e = e): 1000ek = milek, 11ek = hamaikek (Euskaltzaindia rule 203, section 12.1). For other numbers the stem is the cardinal: 5ean = bostean, 1984an = ... lauan",
+			"input": "\\b([0-9]+)(a|ak|an|ari|aren|arekin|arentzat|ean|eko|etik|era|ek|ei|en|ekin|entzat|etan|etako|etatik|etara)\\b",
+			"output": "\\1|||ruleset=spellout-stem|||nodelim \\2",
+			"tests": [
+				{
+					"from": "1984an jaio zen",
+					"to": "1984|||ruleset=spellout-stem|||nodelim an jaio zen"
+				},
+				{
+					"from": "5ean",
+					"to": "5|||ruleset=spellout-stem|||nodelim ean"
+				},
+				{
+					"from": "1000ek",
+					"to": "1000|||ruleset=spellout-stem|||nodelim ek"
+				}
+			]
+		},
+		{
+			"rule_type": "utterance",
+			"comment": "Case ending starting with a consonant, attached to a number: 2000n = bi milan, 11n = hamaikan, 12tik = hamabitik, 9ri = bederatziri",
+			"input": "\\b([0-9]+)(n|ko|tik|ra|ri|ren|rekin|rentzat|tan|tako|tatik|tara)\\b",
+			"output": "\\1|||nodelim \\2",
+			"tests": [
+				{
+					"from": "2000n",
+					"to": "2000|||nodelim n"
+				},
+				{
+					"from": "12tik",
+					"to": "12|||nodelim tik"
+				}
+			]
+		},
+		{
+			"rule_type": "token",
+			"input": "\\b([\\w]+)-([0-9.,]+)\\b",
+			"output": "\\1 \\2",
+			"tests": [
+				{
+					"from": "cesium-135",
+					"to": "cesium 135"
+				}
+			]
+		},
+		{
+			"rule_type": "token",
+			"input": "\\b([0-9.,]+)-([\\w]+)\\b",
+			"output": "\\1 \\2",
+			"tests": [
+				{
+					"from": "48-bit",
+					"to": "48 bit"
+				}
+			]
+		}
+	],
+	"tests": [
+		{
+			"from": "21 urte ditut",
+			"to": "hogeita-bat urte ditut"
+		},
+		{
+			"from": "1984 urtean",
+			"to": "mila-bederatziehun-eta-laurogeita-lau urtean"
+		},
+		{
+			"from": "2024 urtea",
+			"to": "bi-mila-eta-hogeita-lau urtea"
+		},
+		{
+			"from": "1234567 euro",
+			"to": "milioi-bat-berrehun-eta-hogeita-hamalau-mila-bostehun-eta-hirurogeita-zazpi euro"
+		},
+		{
+			"from": "3,5 kilo",
+			"to": "hiru-koma-bost kilo"
+		},
+		{
+			"from": "1984an jaio zen",
+			"to": "mila-bederatziehun-eta-laurogeita-lauan jaio zen"
+		},
+		{
+			"from": "5ean etorriko da",
+			"to": "bostean etorriko da"
+		},
+		{
+			"from": "2000n",
+			"to": "bi-milan"
+		},
+		{
+			"from": "1990ean",
+			"to": "mila-bederatziehun-eta-laurogeita-hamarrean"
+		},
+		{
+			"from": "100etik",
+			"to": "ehunetik"
+		},
+		{
+			"from": "10etik 20ra",
+			"to": "hamarretik hogeira"
+		},
+		{
+			"from": "25ean",
+			"to": "hogeita-bostean"
+		},
+		{
+			"from": "17an",
+			"to": "hamazazpian"
+		},
+		{
+			"from": "12tik",
+			"to": "hamabitik"
+		},
+		{
+			"from": "5entzat",
+			"to": "bostentzat"
+		},
+		{
+			"from": "9ri",
+			"to": "bederatziri"
+		},
+		{
+			"from": "7a",
+			"to": "zazpia"
+		},
+		{
+			"from": "10ek",
+			"to": "hamarrek"
+		},
+		{
+			"from": "3ak etorri dira",
+			"to": "hirurak etorri dira"
+		},
+		{
+			"from": "4ek esan dute",
+			"to": "laurek esan dute"
+		},
+		{
+			"from": "3etan",
+			"to": "hiruretan"
+		},
+		{
+			"from": "24ei",
+			"to": "hogeita-laurei"
+		},
+		{
+			"from": "urriaren 3an",
+			"to": "urriaren hiruan"
+		},
+		{
+			"from": "6tan",
+			"to": "seitan"
+		},
+		{
+			"from": "urriaren 11n",
+			"to": "urriaren hamaikan"
+		},
+		{
+			"from": "11ek",
+			"to": "hamaikek"
+		},
+		{
+			"from": "1000ek soldata eskasa dute",
+			"to": "milek soldata eskasa dute"
+		},
+		{
+			"from": "400ek soldata ona dute",
+			"to": "laurehunek soldata ona dute"
+		},
+		{
+			"from": "2000etan",
+			"to": "bi-miletan"
+		},
+		{
+			"from": "1000ak",
+			"to": "milak"
+		},
+		{
+			"from": "Karlos V.a",
+			"to": "Karlos bosgarrena"
+		},
+		{
+			"from": "Lasterketan 1.a izan zen",
+			"to": "Lasterketan lehena izan zen"
+		},
+		{
+			"from": "21.a",
+			"to": "hogeita-batgarrena"
+		},
+		{
+			"from": "XII.ean",
+			"to": "hamabigarrenean"
+		},
+		{
+			"from": "XX. mendea",
+			"to": "hogeigarren mendea"
+		},
+		{
+			"from": "1. solairua",
+			"to": "lehen solairua"
+		},
+		{
+			"from": "2. eta 3. ataletan",
+			"to": "bigarren eta hirugarren ataletan"
+		},
+		{
+			"from": "2025. urtean",
+			"to": "bi-mila-eta-hogeita-bosgarren urtean"
+		},
+		{
+			"from": "XV. mendean",
+			"to": "hamabosgarren mendean"
+		},
+		{
+			"from": "Ramses II.a Egiptoko XIX. dinastiako hirugarren faraoia izan zen",
+			"to": "Ramses bigarrena Egiptoko hemeretzigarren dinastiako hirugarren faraoia izan zen"
+		},
+		{
+			"from": "Hamar urte ditu 5.",
+			"to": "Hamar urte ditu bost."
+		}
+	]
+}

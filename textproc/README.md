@@ -53,9 +53,12 @@ Number expansion uses [unicode-rbnf](https://github.com/rhasspy/unicode-rbnf). F
 Test rules from the command line: `python rbnf.py -l eu -x components/eu_rbnf.xml -f ordinal 25`
 
 
-**Generation 2 (`textproc_gen2.py` / `textproc_server_gen2.py`)**
+**Generation 1**
 
-`uvicorn textproc_server_gen2:app --env-file config_mvp3_gen2.env --port 8011` · tests: `pytest test_textproc_server_gen2.py`
+The previous version is kept as `textproc_gen1.py` / `textproc_server_gen1.py`, with the rule files `components/*_gen1.json` and the configs `config_mvp.json`, `config_mvp2.json` and `config_mvp3.json`: `uvicorn textproc_server_gen1:app --env-file config_mvp3.env --port 8011`. Tests: `pytest test_textproc_server_gen1.py`.
+
+
+**Generation 2**
 
 * Several rules can apply to the same part of the input. Each rule sees the output of earlier rules (e.g. `10.6GHz` → numerals rule → `10 punkt 6GHz` → units rule → `10 punkt 6 gigahertz`). Words with tags (`3|||ordinal`) are final and not matched by later rules.
 * Say-as is kept as-is (no rules, no number expansion): either as an input item `{"type": "say-as", "text": "...", "interpret-as": "..."}`, or inline in text input as `<say-as interpret-as="...">...</say-as>`. A self-closing `<say-as .../>` has no content and is removed (with a warning in the log).
@@ -68,4 +71,3 @@ Test rules from the command line: `python rbnf.py -l eu -x components/eu_rbnf.xm
 * Invalid input (e.g. `input_type=ssml` with a plain string, or an item without required fields) gives a 400 response with an explanation.
 * `token` rules match the raw word, with or without trailing punctuation (`1994.`). Only the match at the start of the word is replaced; the rest of the word is kept.
 * Rule tests ignore whitespace before final punctuation (`1994|||year .` == `1994|||year.`).
-* `config_mvp3_gen2.json` uses `sv_textproc_gen2.json` / `en_textproc_gen2.json` (with acronym/abbrev rules, which the old textproc.py can't load). Basque uses the same file as before. `sv_textproc_gen2.json` also has fixed fallback rules (number/letter split), which no longer match a lone `,` or `.`.
