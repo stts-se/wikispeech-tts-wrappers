@@ -24,6 +24,8 @@ import os
 import sys
 import json
 import re
+import bisect
+import functools
 from dataclasses import dataclass, asdict, field
 from xml.etree import ElementTree as et
 from unicode_rbnf import RbnfEngine, FormatPurpose, FormatOptions
@@ -356,6 +358,9 @@ class Textproc:
     fail_on_error: bool
     enabled: bool
 
+    # cache for split_punct (not a dataclass field, so not part of /list output)
+    _split_punct_cached = None
+
     def __str__(self):
         return f"{asdict(self)}"
 
@@ -512,6 +517,24 @@ class Textproc:
             yield start, len(segs)
 
     @staticmethod
+    def join_text(segs: list, attr: str):
+        """Like join_segments, but only the string (no offsets): faster, used for matching."""
+        return "".join(getattr(s, attr) if (i == 0 or s.glue) else " " + getattr(s, attr)
+                       for i, s in enumerate(segs))
+
+    def prepare_runs(self, segs: list):
+        """The text of each run of unlocked segments, unmasked and masked, for matching.
+        Computed once and reused by all rules until a rule changes the segments."""
+        runs = []
+        for a, b in self.open_runs(segs):
+            real = self.join_text(segs[a:b], "cur")
+            if b != len(segs):
+                # followed by a locked segment: not the end of the utterance
+                real = real + NOT_END_SENTINEL
+            runs.append((a, b, real, mask_tagged(real)))
+        return runs
+
+    @staticmethod
     def join_segments(segs: list, attr: str):
         """Join segment texts, using a space unless the segment is glued to the previous one."""
         out = []
@@ -527,15 +550,13 @@ class Textproc:
             pos += len(txt)
         return "".join(out), offsets
 
-    def apply_utterance_rule(self, rule, run: list, at_end=True):
-        """at_end: False if the run is followed by a locked segment (say-as, phonemes, alias),
-        i.e. the end of the run is not the end of the utterance."""
+    def apply_utterance_rule(self, rule, run: list, real: str, masked: str):
+        """real/masked: the run's text from prepare_runs (with NOT_END_SENTINEL if the run
+        is followed by a locked segment). Returns the new run, or None if nothing changed."""
         rex = rule["input_compiled"]
-        real, _ = self.join_segments(run, "cur")
-        if not at_end:
-            # matches can't use the sentinel itself (it contains the mask char)
-            real = real + NOT_END_SENTINEL
-        masked = mask_tagged(real)
+        if rex.search(masked) is None:
+            # most rules don't match most utterances
+            return None
         matches = []
         for m in rex.finditer(masked):
             if m.start() == m.end():
@@ -547,17 +568,14 @@ class Textproc:
                 continue
             matches.append((m.start(), m.end(), repl))
         if not matches:
-            return run
+            return None
 
         # 1. split unchanged segments at match boundaries (glue keeps the joined text identical)
-        cuts = set()
-        for a, b, _ in matches:
-            cuts.add(a)
-            cuts.add(b)
+        cuts = sorted({c for a, b, _ in matches for c in (a, b)})
         _, offsets = self.join_segments(run, "cur")
         split_run = []
         for s, (st, en) in zip(run, offsets):
-            inner = sorted(c for c in cuts if st < c < en)
+            inner = cuts[bisect.bisect_right(cuts, st):bisect.bisect_left(cuts, en)]
             if s.changed or not inner:
                 split_run.append(s)
                 continue
@@ -567,14 +585,17 @@ class Textproc:
                 split_run.append(Segment(orig=piece, cur=piece, glue=(s.glue if j == 0 else True)))
         run = split_run
         _, offsets = self.join_segments(run, "cur")
+        starts = [st for st, en in offsets]
+        ends = [en for st, en in offsets]
 
         # 2. cluster segments touched by the same match (or by matches sharing a segment)
         clusters = []  # [first_seg, last_seg, start_char, end_char, [matches]]
         for a, b, repl in matches:
-            touched = [i for i, (st, en) in enumerate(offsets) if st < b and en > a]
-            if not touched:
+            # segments touched by the match: st < b and en > a (offsets are sorted)
+            i0 = bisect.bisect_right(ends, a)
+            i1 = bisect.bisect_left(starts, b) - 1
+            if i0 > i1:
                 continue
-            i0, i1 = touched[0], touched[-1]
             if clusters and clusters[-1][1] >= i0:
                 c = clusters[-1]
                 c[1] = max(c[1], i1)
@@ -618,17 +639,20 @@ class Textproc:
         out = rewrite(tok)
         if out is not None:
             return out
-        p = self.punctuation_re.match(tok)
-        if p and p.group(2) != "" and p.group(2) != tok:
-            out = rewrite(p.group(2))
+        pre, word, post = self.split_punct(tok)
+        if word != "" and word != tok:
+            out = rewrite(word)
             if out is not None:
-                return p.group(1) + out + p.group(3)
+                return pre + out + post
         return None
 
     def apply_token_rule(self, rule, run: list):
+        """Returns the new run, or None if nothing changed."""
         res = []
+        any_changed = False
         for s in run:
-            toks = self.split_ws(s.cur)
+            # an unchanged segment is a single token (split on whitespace when created)
+            toks = self.split_ws(s.cur) if s.changed else [s.cur]
             changed = False
             for i, t in enumerate(toks):
                 out = self.apply_token_rule_to_token(rule, t)
@@ -637,32 +661,59 @@ class Textproc:
                     changed = True
             if changed:
                 s = Segment(orig=s.orig, cur=normalise_space(" ".join(toks)), changed=True, glue=s.glue)
+                any_changed = True
             res.append(s)
-        return res
+        return res if any_changed else None
 
-    def apply_rule(self, rule, segs: list):
+    def apply_rule(self, rule, segs: list, runs=None):
+        """Apply one rule. runs: from prepare_runs(segs), computed if not given.
+        Returns the same list object if nothing changed."""
+        if runs is None:
+            runs = self.prepare_runs(segs)
         res = []
         prev = 0
-        for a, b in self.open_runs(segs):
-            res.extend(segs[prev:a])
+        changed = False
+        for a, b, real, masked in runs:
             run = segs[a:b]
             if rule["rule_type"] == "token":
-                run = self.apply_token_rule(rule, run)
+                new = self.apply_token_rule(rule, run)
             else:  # utterance, acronym, abbrev
-                run = self.apply_utterance_rule(rule, run, at_end=(b == len(segs)))
-            res.extend(run)
-            prev = b
+                new = self.apply_utterance_rule(rule, run, real, masked)
+            if new is not None:
+                res.extend(segs[prev:a])
+                res.extend(new)
+                prev = b
+                changed = True
+        if not changed:
+            return segs
         res.extend(segs[prev:])
         return res
 
     def apply_rules(self, segs: list, rules=None):
+        runs = None
         for r in (self.rewrite_rules if rules is None else rules):
             try:
-                segs = self.apply_rule(r, segs)
+                if runs is None:
+                    runs = self.prepare_runs(segs)
+                new = self.apply_rule(r, segs, runs)
             except Exception as e:
                 log.error(f"Failed to apply rule {r.get('id')} {r.get('input')}: {e}")
                 raise e
+            if new is not segs:
+                # the text changed: recompute the run texts before the next rule
+                segs = new
+                runs = None
         return segs
+
+    def split_punct(self, tok: str):
+        """(prepunct, word, postpunct) of a token. Cached, since token rules ask for
+        the same tokens many times."""
+        if self._split_punct_cached is None:
+            def split(t):
+                m = self.punctuation_re.match(t)
+                return (m.group(1), m.group(2), m.group(3)) if m else ("", t, "")
+            self._split_punct_cached = functools.lru_cache(maxsize=20000)(split)
+        return self._split_punct_cached(tok)
 
     def is_punct(self, s: str):
         m = self.punctuation_re.match(s)
