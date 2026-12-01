@@ -9,7 +9,7 @@
 import os
 import pytest
 
-os.environ["TEXTPROC_CONFIG"] = "./config_gen2.json"
+os.environ["TEXTPROC_CONFIG"] = "./config_mvp3_gen2.json"
 
 from fastapi.testclient import TestClient
 from textproc_server_gen2 import app
