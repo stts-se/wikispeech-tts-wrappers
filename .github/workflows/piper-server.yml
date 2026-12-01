@@ -4,9 +4,9 @@ name: Piper server
 
 on:
   push:
-    branches: [ "main", "mvp_may_2026" ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ "main", "mvp_may_2026" ]
+    branches: [ "main" ]
 
 permissions:
   contents: read
