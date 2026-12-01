@@ -39,3 +39,15 @@ Example (requires `httpie`):
 ```
 http 'http://localhost:8011/process_utt?name=sv_se_1&input=god%20morgon, idag är det den 24 mars&input_type=text'
 ```
+
+
+**Custom RBNF rules**
+
+Number expansion uses [unicode-rbnf](https://github.com/rhasspy/unicode-rbnf). For languages not bundled with unicode-rbnf (e.g. Basque), add a CLDR-style RBNF XML file to a resource path and point to it with `rbnf_file` in the textproc rules file, e.g. in `components/eu_textproc.json`:
+
+```
+"rbnf_lang": "eu",
+"rbnf_file": "eu_rbnf.xml",
+```
+
+Test rules from the command line: `python rbnf.py -l eu -x components/eu_rbnf.xml -f ordinal 25`

@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import re
+from xml.etree import ElementTree as et
 from unicode_rbnf import RbnfEngine, FormatPurpose, FormatOptions
 from typing import Final
 
@@ -40,6 +41,23 @@ def load_nested_files(rules, resource_paths):
             res.append(r)
     return res
 
+def load_rbnf_engine(rbnf_lang, rbnf_file, resource_paths):
+    """Create an RbnfEngine, either from the rules bundled with unicode-rbnf,
+    or from a custom CLDR-style XML file (for languages not covered by unicode-rbnf).
+    """
+    if not rbnf_lang:
+        return None
+    if rbnf_file:
+        path = io.find_file(rbnf_file, resource_paths)
+        if path is None:
+            raise IOError(f"Failed to find rbnf file {rbnf_file}")
+        engine = RbnfEngine(language=rbnf_lang)
+        with open(path, "r", encoding="utf-8") as fh:
+            engine.load_xml(et.fromstring(fh.read()))
+        log.info(f"Loaded rbnf rules for {rbnf_lang} from {path}")
+        return engine
+    return RbnfEngine.for_language(rbnf_lang)
+
 def load_config(json_config):
     textprocs = {}
     with open(json_config, "r") as file:
@@ -69,6 +87,8 @@ def load_config(json_config):
                 punctuation_re = re.compile(p_re)
                 punctuation_after_match = re.compile(f"^((?:{rules['punctuation_re']})+)( |$)")
                 rewrite_rules = load_nested_files(rules["rules"], resource_paths)
+                rbnf_lang = rules.get("rbnf_lang", None)
+                rbnf_engine = load_rbnf_engine(rbnf_lang, rules.get("rbnf_file", None), resource_paths)
                 for id, r in enumerate(rewrite_rules,start=1):
                     if r.get("rule_type","") == "file":
                         raise IOError(f"A nested rule file cannot contain nested rule files: {r}")
@@ -90,10 +110,6 @@ def load_config(json_config):
                         comp_delim_repeated = None
                     else:
                         comp_delim_repeated = re.compile(f"({comp_delim})+")
-                    rbnf_lang = rules.get("rbnf_lang", None)
-                    rbnf_engine = None
-                    if rbnf_lang:
-                        rbnf_engine = RbnfEngine.for_language(rbnf_lang)
                     textprocs[name] = Textproc(
                         name = name,
                         lang = lang,
@@ -118,6 +134,7 @@ from dataclasses import dataclass, asdict
 SOFT_HYPHEN: Final[str] = "\u00AD"
 SOFT_HYPHEN_REPEATED: Final[re.Pattern] = re.compile("(\u00AD)+")
 SPELLOUT_NUMBER: Final[str] = "spellout_number"
+RULESET_TAG_PREFIX: Final[str] = "ruleset="
 
 @dataclass
 class Textproc:
@@ -158,6 +175,10 @@ class Textproc:
                 else:
                     resx.append(n)
             res = " ".join(resx)#rbnfed.text
+        elif isinstance(fmt, str) and self.rbnf_engine is not None:
+            # explicit rbnf ruleset name, from the tag ruleset=NAME
+            rbnfed = self.rbnf_engine.format_number(number=number, ruleset_names=[fmt], options=opts)
+            res = rbnfed.text
         elif self.rbnf_engine is not None:
             rbnfed = self.rbnf_engine.format_number(number=number, purpose=fmt, options=opts)
             res = rbnfed.text
@@ -241,6 +262,10 @@ class Textproc:
             formatPurpose = FormatPurpose.YEAR
         if SPELLOUT_NUMBER in tags:
             formatPurpose = SPELLOUT_NUMBER
+        for tag in tags:
+            # use a specific rbnf ruleset, e.g. ruleset=spellout-stem
+            if tag.startswith(RULESET_TAG_PREFIX):
+                formatPurpose = tag[len(RULESET_TAG_PREFIX):]
         processed_token = s
         if len(s) > 1 and self.is_roman(s):
             i = roman2int(s)

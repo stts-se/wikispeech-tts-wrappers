@@ -1,0 +1,709 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+Basque (euskara) RBNF rules for number expansion, in CLDR LDML format.
+CLDR/unicode-rbnf ships no Basque rules, so this file is loaded by textproc
+via "rbnf_file" in eu_textproc.json.
+
+Rulesets:
+  spellout-numbering / spellout-cardinal  cardinal numbers (FormatPurpose.CARDINAL)
+  spellout-numbering-year                 years (FormatPurpose.YEAR), read as cardinals
+  spellout-ordinal                        ordinals (FormatPurpose.ORDINAL)
+  spellout-stem                           stem before a vowel-initial case ending (hamaika -> hamaik,
+                                          mila -> mil); used by textproc via the tag ruleset=spellout-stem
+
+Notes:
+  * Below 100 the system is vigesimal: 20 hogei, 40 berrogei, 60 hirurogei, 80 laurogei,
+    with -ta + 1..19 (hogeita bat, laurogeita hemeretzi).
+  * "eta" is placed only before the last term: ehun eta bat, mila eta bat, mila eta ehun,
+    mila ehun eta bat, bi mila berrehun eta hogeita hamar.
+  * 10^6 = milioi bat, 10^9 = mila milioi (thousands of millions), 10^12 = bilioi bat (long scale).
+  * Decimal separator is read "koma"; negative numbers "minus".
+  * Ordinals: 1 lehen, otherwise cardinal + garren (bost -> bosgarren); ordinals from
+    10^6 and up are cardinal + "garren" without the bost/bos adjustment.
+  * Rules with radix="20"/radix="1000" make the divisor 20/1000 instead of a power of 10.
+  * The after-million ruleset is mechanically expanded (two rules per single-term k)
+    because RBNF cannot otherwise condition "eta" on both quotient and remainder.
+-->
+<ldml>
+    <identity>
+        <version number="$Revision$"/>
+        <language type="eu"/>
+    </identity>
+    <rbnf>
+        <rulesetGrouping type="SpelloutRules">
+            <!-- Years are read as ordinary cardinals in Basque (1984: mila bederatziehun eta laurogeita lau) -->
+            <ruleset type="spellout-numbering-year">
+                <rbnfrule value="x.x">=0.0=;</rbnfrule>
+                <rbnfrule value="0">=%spellout-numbering=;</rbnfrule>
+            </ruleset>
+            <ruleset type="spellout-numbering">
+                <rbnfrule value="0">=%spellout-cardinal=;</rbnfrule>
+            </ruleset>
+            <!-- Cardinal numbers. Vigesimal below 100, 'eta' before the last term (Euskaltzaindia) -->
+            <ruleset type="spellout-cardinal">
+                <rbnfrule value="-x">minus →→;</rbnfrule>
+                <rbnfrule value="x.x">←← koma →→;</rbnfrule>
+                <rbnfrule value="0">zero;</rbnfrule>
+                <rbnfrule value="1">bat;</rbnfrule>
+                <rbnfrule value="2">bi;</rbnfrule>
+                <rbnfrule value="3">hiru;</rbnfrule>
+                <rbnfrule value="4">lau;</rbnfrule>
+                <rbnfrule value="5">bost;</rbnfrule>
+                <rbnfrule value="6">sei;</rbnfrule>
+                <rbnfrule value="7">zazpi;</rbnfrule>
+                <rbnfrule value="8">zortzi;</rbnfrule>
+                <rbnfrule value="9">bederatzi;</rbnfrule>
+                <rbnfrule value="10">hamar;</rbnfrule>
+                <rbnfrule value="11">hamaika;</rbnfrule>
+                <rbnfrule value="12">hamabi;</rbnfrule>
+                <rbnfrule value="13">hamahiru;</rbnfrule>
+                <rbnfrule value="14">hamalau;</rbnfrule>
+                <rbnfrule value="15">hamabost;</rbnfrule>
+                <rbnfrule value="16">hamasei;</rbnfrule>
+                <rbnfrule value="17">hamazazpi;</rbnfrule>
+                <rbnfrule value="18">hemezortzi;</rbnfrule>
+                <rbnfrule value="19">hemeretzi;</rbnfrule>
+                <rbnfrule value="20" radix="20">hogei[ta →→];</rbnfrule>
+                <rbnfrule value="40" radix="20">berrogei[ta →→];</rbnfrule>
+                <rbnfrule value="60" radix="20">hirurogei[ta →→];</rbnfrule>
+                <rbnfrule value="80" radix="20">laurogei[ta →→];</rbnfrule>
+                <rbnfrule value="100">ehun[ eta →→];</rbnfrule>
+                <rbnfrule value="200">berrehun[ eta →→];</rbnfrule>
+                <rbnfrule value="300">hirurehun[ eta →→];</rbnfrule>
+                <rbnfrule value="400">laurehun[ eta →→];</rbnfrule>
+                <rbnfrule value="500">bostehun[ eta →→];</rbnfrule>
+                <rbnfrule value="600">seiehun[ eta →→];</rbnfrule>
+                <rbnfrule value="700">zazpiehun[ eta →→];</rbnfrule>
+                <rbnfrule value="800">zortziehun[ eta →→];</rbnfrule>
+                <rbnfrule value="900">bederatziehun[ eta →→];</rbnfrule>
+                <rbnfrule value="1000">mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="2000">←← mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="1000000">milioi bat[ →%%after-million→];</rbnfrule>
+                <rbnfrule value="2000000">←← milioi[ →%%after-million→];</rbnfrule>
+                <rbnfrule value="1000000000000">bilioi bat[ →%%after-trillion→];</rbnfrule>
+                <rbnfrule value="2000000000000">←← bilioi[ →%%after-trillion→];</rbnfrule>
+                <rbnfrule value="1000000000000000000">=#,##0=;</rbnfrule>
+            </ruleset>
+            <!-- Remainder after 'mila' (1-999): 'eta' only before a single final term, e.g. mila eta bat, mila eta ehun, but mila ehun eta bat -->
+            <ruleset type="after-thousand" access="private">
+                <rbnfrule value="0">;</rbnfrule>
+                <rbnfrule value="1">eta =%spellout-cardinal=;</rbnfrule>
+                <rbnfrule value="100">eta ehun;</rbnfrule>
+                <rbnfrule value="101">ehun eta →%spellout-cardinal→;</rbnfrule>
+                <rbnfrule value="200">eta berrehun;</rbnfrule>
+                <rbnfrule value="201">berrehun eta →%spellout-cardinal→;</rbnfrule>
+                <rbnfrule value="300">eta hirurehun;</rbnfrule>
+                <rbnfrule value="301">hirurehun eta →%spellout-cardinal→;</rbnfrule>
+                <rbnfrule value="400">eta laurehun;</rbnfrule>
+                <rbnfrule value="401">laurehun eta →%spellout-cardinal→;</rbnfrule>
+                <rbnfrule value="500">eta bostehun;</rbnfrule>
+                <rbnfrule value="501">bostehun eta →%spellout-cardinal→;</rbnfrule>
+                <rbnfrule value="600">eta seiehun;</rbnfrule>
+                <rbnfrule value="601">seiehun eta →%spellout-cardinal→;</rbnfrule>
+                <rbnfrule value="700">eta zazpiehun;</rbnfrule>
+                <rbnfrule value="701">zazpiehun eta →%spellout-cardinal→;</rbnfrule>
+                <rbnfrule value="800">eta zortziehun;</rbnfrule>
+                <rbnfrule value="801">zortziehun eta →%spellout-cardinal→;</rbnfrule>
+                <rbnfrule value="900">eta bederatziehun;</rbnfrule>
+                <rbnfrule value="901">bederatziehun eta →%spellout-cardinal→;</rbnfrule>
+            </ruleset>
+            <!-- Remainder after 'milioi' (1-999 999): e.g. milioi bat eta hogei mila, milioi bat hogei mila eta bat -->
+            <ruleset type="after-million" access="private">
+                <rbnfrule value="0">;</rbnfrule>
+                <rbnfrule value="1">=%%after-thousand=;</rbnfrule>
+                <rbnfrule value="1000" radix="1000">eta mila;</rbnfrule>
+                <rbnfrule value="1001" radix="1000">mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="2000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="2001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="3000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="3001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="4000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="4001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="5000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="5001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="6000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="6001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="7000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="7001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="8000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="8001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="9000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="9001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="10000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="10001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="11000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="11001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="12000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="12001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="13000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="13001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="14000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="14001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="15000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="15001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="16000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="16001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="17000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="17001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="18000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="18001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="19000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="19001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="20000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="20001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="21000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="21001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="22000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="22001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="23000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="23001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="24000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="24001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="25000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="25001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="26000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="26001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="27000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="27001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="28000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="28001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="29000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="29001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="30000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="30001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="31000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="31001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="32000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="32001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="33000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="33001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="34000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="34001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="35000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="35001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="36000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="36001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="37000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="37001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="38000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="38001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="39000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="39001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="40000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="40001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="41000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="41001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="42000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="42001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="43000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="43001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="44000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="44001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="45000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="45001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="46000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="46001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="47000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="47001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="48000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="48001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="49000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="49001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="50000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="50001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="51000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="51001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="52000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="52001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="53000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="53001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="54000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="54001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="55000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="55001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="56000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="56001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="57000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="57001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="58000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="58001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="59000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="59001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="60000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="60001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="61000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="61001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="62000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="62001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="63000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="63001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="64000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="64001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="65000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="65001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="66000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="66001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="67000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="67001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="68000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="68001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="69000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="69001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="70000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="70001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="71000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="71001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="72000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="72001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="73000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="73001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="74000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="74001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="75000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="75001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="76000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="76001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="77000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="77001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="78000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="78001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="79000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="79001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="80000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="80001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="81000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="81001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="82000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="82001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="83000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="83001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="84000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="84001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="85000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="85001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="86000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="86001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="87000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="87001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="88000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="88001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="89000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="89001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="90000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="90001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="91000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="91001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="92000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="92001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="93000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="93001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="94000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="94001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="95000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="95001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="96000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="96001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="97000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="97001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="98000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="98001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="99000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="99001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="100000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="100001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="101000" radix="1000">←%spellout-cardinal← mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="200000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="200001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="201000" radix="1000">←%spellout-cardinal← mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="300000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="300001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="301000" radix="1000">←%spellout-cardinal← mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="400000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="400001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="401000" radix="1000">←%spellout-cardinal← mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="500000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="500001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="501000" radix="1000">←%spellout-cardinal← mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="600000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="600001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="601000" radix="1000">←%spellout-cardinal← mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="700000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="700001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="701000" radix="1000">←%spellout-cardinal← mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="800000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="800001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="801000" radix="1000">←%spellout-cardinal← mila[ →%%after-thousand→];</rbnfrule>
+                <rbnfrule value="900000" radix="1000">eta ←%spellout-cardinal← mila;</rbnfrule>
+                <rbnfrule value="900001" radix="1000">←%spellout-cardinal← mila →%%after-thousand→;</rbnfrule>
+                <rbnfrule value="901000" radix="1000">←%spellout-cardinal← mila[ →%%after-thousand→];</rbnfrule>
+            </ruleset>
+            <!-- Remainder after 'bilioi' -->
+            <ruleset type="after-trillion" access="private">
+                <rbnfrule value="0">;</rbnfrule>
+                <rbnfrule value="1">=%%after-million=;</rbnfrule>
+                <rbnfrule value="1000000">=%spellout-cardinal=;</rbnfrule>
+            </ruleset>
+            <!-- Stem for a case ending starting with a vowel: a final -a is dropped (a + a = a, a + e = e; Euskaltzaindia rule 203, 12.1): hamaika -> hamaik(ek), mila -> mil(ek). Other numbers are as in spellout-cardinal. Not selected by FormatPurpose; textproc uses it via the tag ruleset=spellout-stem -->
+            <ruleset type="spellout-stem">
+                <rbnfrule value="0">=%spellout-cardinal=;</rbnfrule>
+                <rbnfrule value="11">hamaik;</rbnfrule>
+                <rbnfrule value="12">=%spellout-cardinal=;</rbnfrule>
+                <rbnfrule value="20" radix="20">hogei[ta →→];</rbnfrule>
+                <rbnfrule value="40" radix="20">berrogei[ta →→];</rbnfrule>
+                <rbnfrule value="60" radix="20">hirurogei[ta →→];</rbnfrule>
+                <rbnfrule value="80" radix="20">laurogei[ta →→];</rbnfrule>
+                <rbnfrule value="100">ehun[ eta →→];</rbnfrule>
+                <rbnfrule value="200">berrehun[ eta →→];</rbnfrule>
+                <rbnfrule value="300">hirurehun[ eta →→];</rbnfrule>
+                <rbnfrule value="400">laurehun[ eta →→];</rbnfrule>
+                <rbnfrule value="500">bostehun[ eta →→];</rbnfrule>
+                <rbnfrule value="600">seiehun[ eta →→];</rbnfrule>
+                <rbnfrule value="700">zazpiehun[ eta →→];</rbnfrule>
+                <rbnfrule value="800">zortziehun[ eta →→];</rbnfrule>
+                <rbnfrule value="900">bederatziehun[ eta →→];</rbnfrule>
+                <rbnfrule value="1000">mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="2000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="1000000">milioi bat[ →%%after-million-stem→];</rbnfrule>
+                <rbnfrule value="2000000">←%spellout-cardinal← milioi[ →%%after-million-stem→];</rbnfrule>
+                <rbnfrule value="1000000000000">bilioi bat[ →%%after-trillion-stem→];</rbnfrule>
+                <rbnfrule value="2000000000000">←%spellout-cardinal← bilioi[ →%%after-trillion-stem→];</rbnfrule>
+                <rbnfrule value="1000000000000000000">=#,##0=;</rbnfrule>
+            </ruleset>
+            <ruleset type="after-thousand-stem" access="private">
+                <rbnfrule value="0">;</rbnfrule>
+                <rbnfrule value="1">eta =%spellout-stem=;</rbnfrule>
+                <rbnfrule value="100">eta ehun;</rbnfrule>
+                <rbnfrule value="101">ehun eta →%spellout-stem→;</rbnfrule>
+                <rbnfrule value="200">eta berrehun;</rbnfrule>
+                <rbnfrule value="201">berrehun eta →%spellout-stem→;</rbnfrule>
+                <rbnfrule value="300">eta hirurehun;</rbnfrule>
+                <rbnfrule value="301">hirurehun eta →%spellout-stem→;</rbnfrule>
+                <rbnfrule value="400">eta laurehun;</rbnfrule>
+                <rbnfrule value="401">laurehun eta →%spellout-stem→;</rbnfrule>
+                <rbnfrule value="500">eta bostehun;</rbnfrule>
+                <rbnfrule value="501">bostehun eta →%spellout-stem→;</rbnfrule>
+                <rbnfrule value="600">eta seiehun;</rbnfrule>
+                <rbnfrule value="601">seiehun eta →%spellout-stem→;</rbnfrule>
+                <rbnfrule value="700">eta zazpiehun;</rbnfrule>
+                <rbnfrule value="701">zazpiehun eta →%spellout-stem→;</rbnfrule>
+                <rbnfrule value="800">eta zortziehun;</rbnfrule>
+                <rbnfrule value="801">zortziehun eta →%spellout-stem→;</rbnfrule>
+                <rbnfrule value="900">eta bederatziehun;</rbnfrule>
+                <rbnfrule value="901">bederatziehun eta →%spellout-stem→;</rbnfrule>
+            </ruleset>
+            <!-- Stem version of after-million -->
+            <ruleset type="after-million-stem" access="private">
+                <rbnfrule value="0">;</rbnfrule>
+                <rbnfrule value="1">=%%after-thousand-stem=;</rbnfrule>
+                <rbnfrule value="1000" radix="1000">eta mil;</rbnfrule>
+                <rbnfrule value="1001" radix="1000">mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="2000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="2001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="3000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="3001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="4000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="4001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="5000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="5001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="6000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="6001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="7000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="7001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="8000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="8001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="9000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="9001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="10000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="10001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="11000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="11001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="12000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="12001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="13000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="13001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="14000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="14001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="15000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="15001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="16000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="16001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="17000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="17001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="18000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="18001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="19000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="19001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="20000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="20001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="21000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="21001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="22000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="22001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="23000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="23001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="24000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="24001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="25000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="25001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="26000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="26001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="27000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="27001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="28000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="28001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="29000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="29001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="30000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="30001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="31000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="31001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="32000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="32001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="33000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="33001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="34000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="34001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="35000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="35001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="36000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="36001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="37000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="37001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="38000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="38001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="39000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="39001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="40000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="40001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="41000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="41001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="42000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="42001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="43000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="43001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="44000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="44001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="45000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="45001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="46000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="46001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="47000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="47001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="48000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="48001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="49000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="49001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="50000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="50001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="51000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="51001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="52000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="52001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="53000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="53001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="54000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="54001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="55000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="55001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="56000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="56001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="57000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="57001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="58000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="58001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="59000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="59001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="60000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="60001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="61000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="61001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="62000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="62001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="63000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="63001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="64000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="64001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="65000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="65001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="66000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="66001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="67000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="67001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="68000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="68001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="69000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="69001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="70000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="70001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="71000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="71001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="72000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="72001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="73000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="73001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="74000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="74001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="75000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="75001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="76000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="76001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="77000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="77001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="78000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="78001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="79000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="79001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="80000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="80001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="81000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="81001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="82000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="82001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="83000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="83001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="84000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="84001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="85000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="85001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="86000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="86001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="87000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="87001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="88000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="88001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="89000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="89001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="90000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="90001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="91000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="91001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="92000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="92001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="93000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="93001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="94000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="94001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="95000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="95001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="96000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="96001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="97000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="97001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="98000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="98001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="99000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="99001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="100000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="100001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="101000" radix="1000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="200000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="200001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="201000" radix="1000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="300000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="300001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="301000" radix="1000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="400000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="400001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="401000" radix="1000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="500000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="500001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="501000" radix="1000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="600000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="600001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="601000" radix="1000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="700000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="700001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="701000" radix="1000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="800000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="800001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="801000" radix="1000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+                <rbnfrule value="900000" radix="1000">eta ←%spellout-cardinal← mil;</rbnfrule>
+                <rbnfrule value="900001" radix="1000">←%spellout-cardinal← mila →%%after-thousand-stem→;</rbnfrule>
+                <rbnfrule value="901000" radix="1000">←%spellout-cardinal← mil[a →%%after-thousand-stem→];</rbnfrule>
+            </ruleset>
+            <ruleset type="after-trillion-stem" access="private">
+                <rbnfrule value="0">;</rbnfrule>
+                <rbnfrule value="1">=%%after-million-stem=;</rbnfrule>
+                <rbnfrule value="1000000">=%spellout-stem=;</rbnfrule>
+            </ruleset>
+            <!-- Ordinals: -garren suffix on the last word; 1 = lehen (but 21 = hogeita batgarren) -->
+            <ruleset type="spellout-ordinal">
+                <rbnfrule value="-x">minus →→;</rbnfrule>
+                <rbnfrule value="x.x">=#,##0.#=;</rbnfrule>
+                <rbnfrule value="0">=%%ordinal=;</rbnfrule>
+                <rbnfrule value="1">lehen;</rbnfrule>
+                <rbnfrule value="2">=%%ordinal=;</rbnfrule>
+            </ruleset>
+            <ruleset type="ordinal" access="private">
+                <rbnfrule value="0">zerogarren;</rbnfrule>
+                <rbnfrule value="1">batgarren;</rbnfrule>
+                <rbnfrule value="2">bigarren;</rbnfrule>
+                <rbnfrule value="3">hirugarren;</rbnfrule>
+                <rbnfrule value="4">laugarren;</rbnfrule>
+                <rbnfrule value="5">bosgarren;</rbnfrule>
+                <rbnfrule value="6">seigarren;</rbnfrule>
+                <rbnfrule value="7">zazpigarren;</rbnfrule>
+                <rbnfrule value="8">zortzigarren;</rbnfrule>
+                <rbnfrule value="9">bederatzigarren;</rbnfrule>
+                <rbnfrule value="10">hamargarren;</rbnfrule>
+                <rbnfrule value="11">hamaikagarren;</rbnfrule>
+                <rbnfrule value="12">hamabigarren;</rbnfrule>
+                <rbnfrule value="13">hamahirugarren;</rbnfrule>
+                <rbnfrule value="14">hamalaugarren;</rbnfrule>
+                <rbnfrule value="15">hamabosgarren;</rbnfrule>
+                <rbnfrule value="16">hamaseigarren;</rbnfrule>
+                <rbnfrule value="17">hamazazpigarren;</rbnfrule>
+                <rbnfrule value="18">hemezortzigarren;</rbnfrule>
+                <rbnfrule value="19">hemeretzigarren;</rbnfrule>
+                <rbnfrule value="20" radix="20">hogei→%%ord-ta→;</rbnfrule>
+                <rbnfrule value="40" radix="20">berrogei→%%ord-ta→;</rbnfrule>
+                <rbnfrule value="60" radix="20">hirurogei→%%ord-ta→;</rbnfrule>
+                <rbnfrule value="80" radix="20">laurogei→%%ord-ta→;</rbnfrule>
+                <rbnfrule value="100">ehun→%%ord-eta→;</rbnfrule>
+                <rbnfrule value="200">berrehun→%%ord-eta→;</rbnfrule>
+                <rbnfrule value="300">hirurehun→%%ord-eta→;</rbnfrule>
+                <rbnfrule value="400">laurehun→%%ord-eta→;</rbnfrule>
+                <rbnfrule value="500">bostehun→%%ord-eta→;</rbnfrule>
+                <rbnfrule value="600">seiehun→%%ord-eta→;</rbnfrule>
+                <rbnfrule value="700">zazpiehun→%%ord-eta→;</rbnfrule>
+                <rbnfrule value="800">zortziehun→%%ord-eta→;</rbnfrule>
+                <rbnfrule value="900">bederatziehun→%%ord-eta→;</rbnfrule>
+                <rbnfrule value="1000">mila→%%ord-after-thousand→;</rbnfrule>
+                <rbnfrule value="2000">←%spellout-cardinal← mila→%%ord-after-thousand→;</rbnfrule>
+                <rbnfrule value="1000000">milioigarren;</rbnfrule>
+                <rbnfrule value="1000001">=%spellout-cardinal=garren;</rbnfrule>
+                <rbnfrule value="1000000000000000000">=#,##0=.;</rbnfrule>
+            </ruleset>
+            <ruleset type="ord-ta" access="private">
+                <rbnfrule value="0">garren;</rbnfrule>
+                <rbnfrule value="1">ta =%%ordinal=;</rbnfrule>
+            </ruleset>
+            <ruleset type="ord-eta" access="private">
+                <rbnfrule value="0">garren;</rbnfrule>
+                <rbnfrule value="1">' eta =%%ordinal=;</rbnfrule>
+            </ruleset>
+            <ruleset type="ord-after-thousand" access="private">
+                <rbnfrule value="0">garren;</rbnfrule>
+                <rbnfrule value="1">' eta =%%ordinal=;</rbnfrule>
+                <rbnfrule value="100">' eta ehungarren;</rbnfrule>
+                <rbnfrule value="101">' ehun eta →%%ordinal→;</rbnfrule>
+                <rbnfrule value="200">' eta berrehungarren;</rbnfrule>
+                <rbnfrule value="201">' berrehun eta →%%ordinal→;</rbnfrule>
+                <rbnfrule value="300">' eta hirurehungarren;</rbnfrule>
+                <rbnfrule value="301">' hirurehun eta →%%ordinal→;</rbnfrule>
+                <rbnfrule value="400">' eta laurehungarren;</rbnfrule>
+                <rbnfrule value="401">' laurehun eta →%%ordinal→;</rbnfrule>
+                <rbnfrule value="500">' eta bostehungarren;</rbnfrule>
+                <rbnfrule value="501">' bostehun eta →%%ordinal→;</rbnfrule>
+                <rbnfrule value="600">' eta seiehungarren;</rbnfrule>
+                <rbnfrule value="601">' seiehun eta →%%ordinal→;</rbnfrule>
+                <rbnfrule value="700">' eta zazpiehungarren;</rbnfrule>
+                <rbnfrule value="701">' zazpiehun eta →%%ordinal→;</rbnfrule>
+                <rbnfrule value="800">' eta zortziehungarren;</rbnfrule>
+                <rbnfrule value="801">' zortziehun eta →%%ordinal→;</rbnfrule>
+                <rbnfrule value="900">' eta bederatziehungarren;</rbnfrule>
+                <rbnfrule value="901">' bederatziehun eta →%%ordinal→;</rbnfrule>
+            </ruleset>
+        </rulesetGrouping>
+    </rbnf>
+</ldml>
