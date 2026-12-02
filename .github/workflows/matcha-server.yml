@@ -85,6 +85,24 @@ jobs:
       run: |
         curl -f http://localhost:8009/load_all || cat matcha_server/server.log
 
+    - name: Synthesize (smoke test)
+      run: |
+        set -e
+        # GET, text input (espeak phonemizer)
+        curl -sf "http://localhost:8009/synthesize?voice=en_us_ljspeech&input_type=text&input=hello%20there%2C%20world" -o get.json
+        jq -e 'length == 1 and (.[0].tokens | length) == 4 and (.[0].tokens | all(has("start_time")))' get.json
+        curl -sf "http://localhost:8009/static/$(jq -r '.[0].audio' get.json)" -o get.wav
+        test -s get.wav
+        # POST, phoneme input, explicit speaker_id
+        curl -sf -X POST http://localhost:8009/synthesize -H 'Content-Type: application/json' \
+          -d '{"voice":"en_us_vctk","input_type":"phonemes","input":["ðɛɹ mˈʌst biː ɐn ˈeɪndʒəl"],"speaker_id":3}' -o post.json
+        jq -e '.[0].speaker_id == 3 and (.[0].tokens | length) == 5' post.json
+        # POST, return_type wav
+        curl -sf -X POST http://localhost:8009/synthesize -H 'Content-Type: application/json' \
+          -d '{"voice":"en_us_ljspeech","input_type":"text","input":["are you an angel"],"return_type":"wav"}' -o post.wav
+        test -s post.wav
+
     - name: Log
+      if: always()
       run: cat matcha_server/server.log
 

@@ -34,9 +34,12 @@ def configure(name, hdlr, lvl):
     logging.getLogger('matplotlib').setLevel(logging.WARNING)
     pylog_level = pylog_level_map[level]
     pylogger = logging.getLogger(name)
-    logging.getLogger("name").setLevel(pylog_level)
+    pylogger.setLevel(pylog_level)
     #logging.basicConfig(level=logging_level, format='%(asctime)s - %(name)s:%(filename)s - %(levelname)s - %(message)s')
     logging.basicConfig(level=pylog_level, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+    # basicConfig is a no-op once the root logger has a handler, so set the level
+    # explicitly; otherwise the first configure() call (e.g. at import time) wins
+    logging.getLogger().setLevel(pylog_level)
     
 
 def log(lvl, msg):

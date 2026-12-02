@@ -21,6 +21,8 @@ class MatchaConfig:
     model_paths: list
     output_path: str
     force_cpu: bool
+    save_mel: bool     # write <utt>.npy (mel spectrogram) next to the wav (default false)
+    save_latest: bool  # copy last utterance to latest.{json,wav,lab} (default false)
 
 
 def load_from_args(args):
@@ -57,6 +59,28 @@ def load_from_args(args):
                        selected_phonemizer_index=0)
 
 
+def voice_from_config(voice_config):
+    """Unloaded (and not enabled) Voice from a voice entry in the json config"""
+    # TODO error handling if symbols and/or symbols/XX is missing from config
+    symbols = [voice_config['symbols']['pad']] + list(voice_config['symbols']['punctuation']) + list(voice_config['symbols']['letters']) + list(voice_config['symbols']['letters_ipa'])
+
+    return voice.Voice(name=voice_config['name'],
+                       enabled=False,
+                       config=voice_config,
+                       model=None, # tools.find_file(voice_config['model'], result.model_paths),
+                       vocoder=None, # tools.find_file(voice_config['vocoder'], result.model_paths),
+                       speaking_rate=voice_config.get('speaking_rate',1.0),
+                       speaker=voice_config.get('spk',None),
+                       steps=voice_config.get('steps',10),
+                       temperature=voice_config.get('temperature',0.667),
+                       device=voice_config.get('device','cpu'),
+                       denoiser_strength=voice_config.get('denoiser_strength',0.00025),
+                       symbols=symbols,
+                       trim_silence=voice_config.get('trim_silence',False),
+                       phonemizers=[],
+                       selected_phonemizer_index=0)
+
+
 def load_config(config_file):
     with open(config_file, 'r', encoding="utf-8") as file:
         data = json.load(file)
@@ -73,6 +97,8 @@ def load_config(config_file):
         result.model_paths = list(map(tools.create_path, data['model_paths']))
         result.output_path = tools.create_path(data['output_path'], create=True)
         result.force_cpu = data.get('force_cpu', False)
+        result.save_mel = data.get('save_mel', False)
+        result.save_latest = data.get('save_latest', False)
         result.voices = {}
 
         if data.get('clear_audio_on_startup', False):
@@ -84,24 +110,7 @@ def load_config(config_file):
             if name in result.voices:
                 raise Exception(f"Config file contains duplicate voices named {name}")
 
-            # TODO error handling if symbols and/or symbols/XX is missing from config
-            symbols = [voice_config['symbols']['pad']] + list(voice_config['symbols']['punctuation']) + list(voice_config['symbols']['letters']) + list(voice_config['symbols']['letters_ipa'])
-
-            v = voice.Voice(name=voice_config['name'],
-                            enabled=False,
-                            config=voice_config,
-                            model=None, # tools.find_file(voice_config['model'], result.model_paths),
-                            vocoder=None, # tools.find_file(voice_config['vocoder'], result.model_paths),
-                            speaking_rate=voice_config.get('speaking_rate',1.0),
-                            speaker=voice_config.get('spk',None),
-                            steps=voice_config.get('steps',10),
-                            temperature=voice_config.get('temperature',0.667),
-                            device=voice_config.get('device','cpu'),
-                            denoiser_strength=voice_config.get('denoiser_strength',0.00025),
-                            symbols=symbols,
-                            trim_silence=voice_config.get('trim_silence',False),
-                            phonemizers=[],
-                            selected_phonemizer_index=0)
+            v = voice_from_config(voice_config)
             result.voices[name] = v
             if not voice_config.get('enabled', True):
                 log.debug(f"Skipping voice {name} (not enabled)")

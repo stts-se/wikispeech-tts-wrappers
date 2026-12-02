@@ -58,14 +58,12 @@ ___5.3 Audio and other output___
 Output files will be in the `output_path` folder defined in the config file, default: `./audio_files`:
 
 * wav – audio output
-* png – spectrogram
-* lab – word alignment (could be used as input in Audacity or other software)
+* lab – word alignment in seconds (could be used as input in Audacity or other software)
 * json – same as server response
+* npy – mel spectrogram, only if `"save_mel": true` in the config file (default false)
+* latest.{wav,json,lab} – copy of the last utterance, only if `"save_latest": true` in the config file (default false)
 
-There are currently two ways to listen to the generated audio:
-
-1. Play the file `latest.wav` in your `output_path`
-2. Use your browser to copy the `audio` path from the server response, and paste it in the browser's address field as `http://127.0.0.1:8009/static/AUDIOILE.wav` or `http://127.0.0.1:8009/static/latest.wav`
+To listen to the generated audio, use your browser to copy the `audio` path from the server response, and paste it in the browser's address field as `http://127.0.0.1:8009/static/AUDIOFILE.wav` (or `http://127.0.0.1:8009/static/latest.wav` if `save_latest` is enabled).
 
 Please note that the server's default setting is to clear the `output_path` on startup. This can be configured in the config file (see `config_sample.json`).
 
