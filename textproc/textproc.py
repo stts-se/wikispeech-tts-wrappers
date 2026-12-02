@@ -26,7 +26,7 @@ import json
 import re
 import bisect
 import functools
-from dataclasses import dataclass, asdict, field
+from dataclasses import dataclass, asdict, field, fields
 from xml.etree import ElementTree as et
 from unicode_rbnf import RbnfEngine, FormatPurpose, FormatOptions
 from typing import Final
@@ -255,6 +255,7 @@ def load_textproc(name, lang, rules_file, resource_paths):
         name=name,
         lang=lang,
         rbnf_lang=rbnf_lang,
+        rbnf_file=rules.get("rbnf_file", None),
         sentence_split_re=sentence_split_re,
         token_split_re=token_split_re,
         punctuation_re=punctuation_re,
@@ -357,12 +358,25 @@ class Textproc:
     tests: list
     fail_on_error: bool
     enabled: bool
+    rbnf_file: object = None  # custom rbnf XML file (rbnf_file in the rules), or None
 
     # cache for split_punct (not a dataclass field, so not part of /list output)
     _split_punct_cached = None
 
     def __str__(self):
         return f"{asdict(self)}"
+
+    def as_json(self):
+        """For /list: the dataclass fields, except that the rbnf engine is summarised as
+        language + rbnf_file (None for the rules bundled with unicode-rbnf), without its
+        rulesets (they are large: ~40 KB for Swedish, ~200 KB for Basque)."""
+        res = {f.name: getattr(self, f.name) for f in fields(self)}
+        if self.rbnf_engine is not None:
+            res["rbnf_engine"] = {
+                "language": self.rbnf_lang,
+                "rbnf_file": self.rbnf_file,
+            }
+        return res
 
     # ---- numbers -----------------------------------------------------------
 

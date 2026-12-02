@@ -116,7 +116,7 @@ async def list():
         raise Exception("textprocs not initialized")
     res = []
     for tp in textprocs.values():
-        res.append(tp)
+        res.append(tp.as_json())
     return res
 
 @app.get("/ping")
