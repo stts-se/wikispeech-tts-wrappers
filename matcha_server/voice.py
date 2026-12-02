@@ -144,15 +144,17 @@ class Voice:
 
     def load_onnx_model(self, model_paths):
         """Model exported with Matcha-TTS_fork/matcha/onnx/export.py. Export with --with-durations
-        to get alignment. n_timesteps and trim_silence are fixed at export (config 'steps' is not used)."""
-        import onnxruntime as ort
+        to get alignment. n_timesteps and trim_silence are fixed at export (config 'steps' is not used).
+        The optimised graph is cached on disk (see onnx_session.py); config 'onnx_graph_cache': false
+        turns this off, and 'onnx_cache_dir' sets the folder (default: next to the model)."""
+        import onnx_session
         self.model = tools.find_file(self.config['onnx_model'], model_paths)
         if self.model is None:
             raise Exception(f"Couldn't find ONNX model {self.config['onnx_model']} for voice {self.name}. Looked in {model_paths}")
-        so = ort.SessionOptions()
-        if self.config.get('onnx_threads'):
-            so.intra_op_num_threads = self.config['onnx_threads']
-        self.onnx_session = ort.InferenceSession(self.model, sess_options=so, providers=["CPUExecutionProvider"])
+        self.onnx_session, _ = onnx_session.open_session(self.model,
+                                                         threads=self.config.get('onnx_threads', 0),
+                                                         use_cache=self.config.get('onnx_graph_cache', True),
+                                                         cache_dir=self.config.get('onnx_cache_dir'))
         self.onnx_input_names = [i.name for i in self.onnx_session.get_inputs()]
         self.onnx_output_names = [o.name for o in self.onnx_session.get_outputs()]
         log.info(f"Loaded ONNX model {self.model} for voice {self.name}: inputs {self.onnx_input_names}, outputs {self.onnx_output_names}")
