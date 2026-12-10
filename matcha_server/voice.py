@@ -60,6 +60,8 @@ class Voice:
         self.onnx_session = None # set if the voice config has "onnx_model"
         self.onnx_input_names = []
         self.onnx_output_names = []
+        self.onnx_denoiser_bias = None # numpy denoiser bias, for ONNX models with the vocoder in the graph
+        self.onnx_denoiser_bias_path = None
         self._trim_warning_logged = False
 
     def __str__(self):
@@ -75,6 +77,7 @@ class Voice:
             "enabled": self.enabled,
             "loaded": self.loaded,
             "engine": "onnx" if self.onnx_session is not None else "torch",
+            "onnx_denoiser_bias": self.onnx_denoiser_bias_path,
             "model": self.model,
             "vocoder": self. vocoder,
             "steps": self.steps,
@@ -162,7 +165,23 @@ class Voice:
             log.warning(f"ONNX model for voice {self.name} has no 'durations' output (export with --with-durations) -- no alignment")
 
         if "wav" in self.onnx_output_names:
-            self.vocoder = "(in ONNX graph)" # no denoiser in this case
+            self.vocoder = "(in ONNX graph)"
+            # The denoiser isn't in the graph: apply it with numpy, using the vocoder bias spectrum
+            # saved next to the model by matcha.onnx.export (or make_denoiser_bias.py)
+            import denoiser_np
+            if self.config.get('onnx_denoiser_bias'):
+                bias_path = tools.find_file(self.config['onnx_denoiser_bias'], model_paths)
+            else:
+                bias_path = str(Path(self.model).with_suffix('.denoiser.npy'))
+            if not self.denoiser_strength or self.denoiser_strength <= 0:
+                log.info(f"Voice {self.name}: denoiser_strength is {self.denoiser_strength}, running without denoiser")
+            elif bias_path and os.path.isfile(bias_path):
+                self.onnx_denoiser_bias = denoiser_np.load_bias(bias_path)
+                self.onnx_denoiser_bias_path = bias_path
+                log.info(f"Voice {self.name}: using denoiser bias {bias_path} (strength {self.denoiser_strength})")
+            else:
+                log.warning(f"Voice {self.name}: no denoiser bias file found ({bias_path or self.config.get('onnx_denoiser_bias')}) "
+                            f"-- running without denoiser. Create it with: python make_denoiser_bias.py <vocoder checkpoint> {self.model}")
         else:
             # mel-only export: vocoder + denoiser in torch
             if not self.config.get('vocoder'):
@@ -402,7 +421,13 @@ class Voice:
 
         if "wav" in out:
             wav_len = int(out["wav_lengths"][0])
-            output = {"waveform": out["wav"][0][:wav_len]}
+            waveform = out["wav"][0][:wav_len]
+            if self.onnx_denoiser_bias is not None:
+                import denoiser_np
+                dn_start_time = time.time()
+                waveform = denoiser_np.denoise(waveform, self.onnx_denoiser_bias, self.denoiser_strength)
+                log.info("voice.py::synthesize - denoiser (numpy) - took %s seconds" % (time.time() - dn_start_time))
+            output = {"waveform": waveform}
             mel_len = wav_len // alignment.HOP_LENGTH
         else:
             mel_len = int(out["mel_lengths"][0])
