@@ -1,30 +1,43 @@
-"""Test a Matcha model exported to ONNX (Matcha-TTS_fork/matcha/onnx/export.py).
+"""Compare three ways of running a Matcha voice, with the server's phonemizer, symbols and alignment:
 
-Uses the same phonemizer, symbol set and alignment code as the server, taken from a
-voice in a server config file. Writes <name>.wav/.json/.lab to --output_dir.
+  1) ckpt      PyTorch checkpoint + separate PyTorch vocoder
+  2) onnx_mel  ONNX model without the vocoder (mel output) + separate PyTorch vocoder
+  3) onnx_wav  ONNX model with the vocoder in the graph (+ numpy denoiser)
 
-Export first (from the matcha_server folder, with the venv active), e.g.:
-  python -m matcha.onnx.export ~/.local/share/matcha_tts/sv_vc_female_mart2han.ckpt sv_vc_female_mart2han.onnx \\
-      --n-timesteps 10 --with-durations --trim-silence \\
+Setups 1 and 2 share one vocoder (loaded once, as in the server), so the memory figures show
+what each extra voice costs in each setup. Any subset of the setups can be run.
+
+Each setup is given as a voice in the server config (its model/onnx_model/vocoder are used),
+and/or as a path that overrides the voice's model:
+  --ckpt_voice / --ckpt          voice with "model" (+ "vocoder") / .ckpt file
+  --onnx_mel_voice / --onnx_mel  voice with a mel-only "onnx_model" / .onnx file
+  --onnx_wav_voice / --onnx_wav  voice with a vocoder-included "onnx_model" / .onnx file
+  --vocoder                      vocoder file for setups 1 and 2 (default: "vocoder" of a given voice)
+Phonemizer, symbols, speaking rate, temperature etc. come from the first voice given
+(ckpt, then onnx_mel, then onnx_wav); all voices given must have the same symbol set.
+
+Export the two ONNX models (from the matcha_server folder, with the venv active), e.g.:
+  python -m matcha.onnx.export ~/.local/share/matcha_tts/sv_vc_female_mart2han.ckpt \\
+      ~/.local/share/matcha_tts/sv_vc_female_mart2han_novocod.onnx --n-timesteps 10 --with-durations --trim-silence
+  python -m matcha.onnx.export ~/.local/share/matcha_tts/sv_vc_female_mart2han.ckpt \\
+      ~/.local/share/matcha_tts/sv_vc_female_mart2han_vocod.onnx --n-timesteps 10 --with-durations --trim-silence \\
       --vocoder-name hifigan_univ_v1 --vocoder-checkpoint-path ~/.local/share/matcha_tts/hifigan_univ_v1
+  python make_denoiser_bias.py ~/.local/share/matcha_tts/hifigan_univ_v1 ~/.local/share/matcha_tts/sv_vc_female_mart2han_vocod.onnx
 
 Then:
-  python onnx_test.py --config config_mvp3.json --voice sv_vc_m2f --onnx sv_vc_female_mart2han.onnx \\
-      --input_type mixed "så här skickar man in [[bl°and`ad]] input"
+  python onnx_test.py --config config_latest.json --ckpt_voice sv_vc_m2f \\
+      --onnx_mel_voice sv_vc_m2f_onnx_novocod --onnx_wav_voice sv_vc_m2f_onnx_vocod \\
+      --input_type mixed --runs 5 "så här skickar man in [[bl°and`ad]] input"
 
-  --compare  also runs the PyTorch checkpoint on the same input: checks that durations and
-             alignment match, compares speed, and writes <name>_torch.wav for listening.
-             The checkpoint is taken from --torch_voice (a voice in the same config). When --voice
-             is itself a PyTorch voice (no "onnx_model"), it is used directly. E.g.:
-               python onnx_test.py --config config_latest.json --voice sv_vc_m2f_onnx \\
-                   --onnx ~/.local/share/matcha_tts/sv_vc_female_mart2han.onnx --compare --torch_voice sv_vc_m2f "hej"
-  --runs N   run inference N times; the summary shows the first run, the best and the mean,
-             memory after each run, and a trend check (use e.g. --runs 20 to look for slow-downs/leaks).
+  --runs N   run inference N times per setup; the summary shows the first run, the best and the
+             mean, memory after each run, and a trend check (e.g. --runs 20 to look for leaks).
 
-Requires onnxruntime: uv pip install onnxruntime
+Writes <name>_<setup>.wav/.json/.lab to --output_dir.
+Requires onnxruntime (uv pip install onnxruntime); psutil for the memory figures.
 """
 
 import argparse
+import gc
 import json
 import os
 import sys
@@ -34,53 +47,75 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 import soundfile as sf
+import torch
 
 import config
 import tools
 import alignment
 import onnx_session
+import voice as voice_mod
+from matcha.cli import load_matcha, to_waveform
 
 SAMPLE_RATE = 22050
 HOP_LENGTH = 256
+SETUPS = ["ckpt", "onnx_mel", "onnx_wav"]
+TITLES = {"ckpt": "1) ckpt + vocoder", "onnx_mel": "2) ONNX mel + vocoder", "onnx_wav": "3) ONNX incl. vocoder"}
 
 try:
     import psutil
     _proc = psutil.Process()
     def rss_mb():
+        gc.collect()
         return _proc.memory_info().rss / 2**20
 except ImportError:
     def rss_mb():
         return None
 
-parser = argparse.ArgumentParser(description="Test a Matcha ONNX model with server config/phonemizer/alignment")
+parser = argparse.ArgumentParser(description="Compare ckpt / ONNX mel-only / ONNX with vocoder for a Matcha voice")
 parser.add_argument("input", type=str, help="Input text")
-parser.add_argument("--config", required=True, help="Server json config file (voice symbols, phonemizer, model paths)")
-parser.add_argument("--voice", required=True, help="Voice name in the config file")
-parser.add_argument("--onnx", default=None, help="Exported .onnx model. Default: onnx_model of --voice (looked up in model_paths)")
+parser.add_argument("--config", required=True, help="Server json config file (voices, model paths)")
+parser.add_argument("--ckpt_voice", default=None, help="Setup 1: voice with a PyTorch checkpoint (\"model\")")
+parser.add_argument("--ckpt", default=None, help="Setup 1: .ckpt file (overrides the voice's model)")
+parser.add_argument("--onnx_mel_voice", default=None, help="Setup 2: voice with a mel-only onnx_model")
+parser.add_argument("--onnx_mel", default=None, help="Setup 2: mel-only .onnx file (overrides the voice's onnx_model)")
+parser.add_argument("--onnx_wav_voice", default=None, help="Setup 3: voice with a vocoder-included onnx_model")
+parser.add_argument("--onnx_wav", default=None, help="Setup 3: vocoder-included .onnx file (overrides the voice's onnx_model)")
+parser.add_argument("--vocoder", default=None, help="Vocoder for setups 1 and 2. Default: \"vocoder\" of a given voice")
 parser.add_argument("--input_type", default="text", choices=["text", "phonemes", "mixed"])
 parser.add_argument("--speaking_rate", type=float, default=None, help="Default: from voice config")
 parser.add_argument("--temperature", type=float, default=None, help="Default: from voice config")
 parser.add_argument("--speaker", type=int, default=None, help="Speaker id (multi-speaker models). Default: from voice config")
+parser.add_argument("--steps", type=int, default=None,
+                    help="Decoder steps for the ckpt (default: from voice config). ONNX steps are fixed at export")
 parser.add_argument("--threads", type=int, default=0, help="onnxruntime intra-op threads (0 = onnxruntime default)")
-parser.add_argument("--no_cache", action="store_true", help="Don't use/create the optimised graph cache (see onnx_session.py)")
-parser.add_argument("--no_denoiser", action="store_true", help="Don't apply the numpy denoiser to ONNX output (vocoder in graph)")
-parser.add_argument("--runs", type=int, default=1, help="Number of inference runs (fastest is reported)")
+parser.add_argument("--no_cache", action="store_true", help="Don't use/create the optimised ONNX graph cache (see onnx_session.py)")
+parser.add_argument("--no_denoiser", action="store_true", help="Run all setups without the denoiser")
+parser.add_argument("--runs", type=int, default=1, help="Number of inference runs per setup")
 parser.add_argument("--output_dir", default="onnx_test_output")
 parser.add_argument("--name", default="onnx_test", help="Base name of output files")
-parser.add_argument("--compare", action="store_true", help="Also run the PyTorch checkpoint and compare")
-parser.add_argument("--torch_voice", default=None,
-                    help="Voice in the config with the PyTorch checkpoint to compare with (needed when --voice is an ONNX voice)")
 args = parser.parse_args()
 
 
-def find_voice_config(config_file, voice_name):
+# ---------- helpers ----------
+
+def read_config(config_file):
     with open(config_file, encoding="utf-8") as f:
         data = json.load(f)
-    model_paths = list(map(tools.create_path, data["model_paths"]))
+    return data, list(map(tools.create_path, data["model_paths"]))
+
+
+def find_voice_config(data, voice_name):
     for vc in data["voices"]:
         if vc["name"] == voice_name:
-            return vc, model_paths
-    sys.exit(f"No voice {voice_name} in {config_file}. Voices: {[vc['name'] for vc in data['voices']]}")
+            return vc
+    sys.exit(f"No voice {voice_name} in {args.config}. Voices: {[vc['name'] for vc in data['voices']]}")
+
+
+def find(name, what):
+    path = name if os.path.isfile(os.path.expanduser(name)) else tools.find_file(name, model_paths)
+    if path is None:
+        sys.exit(f"Couldn't find {what} {name}. Looked in {model_paths}")
+    return os.path.expanduser(path)
 
 
 def stats(runs, key):
@@ -90,42 +125,50 @@ def stats(runs, key):
     return {"first": ts[0], "best": min(ts), "mean": sum(ts) / len(ts), "all": ts}
 
 
-def print_timing_table(columns, n_runs):
-    """columns: list of (title, info) where info has load, load_note, runs, audio_secs, ..."""
-    def secs(x):
-        return "-" if x is None else f"{x:.3f} s"
+def secs(x):
+    return "-" if x is None else f"{x:.3f} s"
+
+
+def mb(x):
+    return "-" if x is None else f"{x:+.0f} MB"
+
+
+def print_table(columns, n_runs):
+    """columns: list of (title, info)"""
     def stat(info, key, field):
         st = stats(info["runs"], key)
         return None if st is None else st[field]
 
-    rows = [("Load model(s)", lambda i: secs(i["load"]) + (f" ({i['load_note']})" if i.get("load_note") else ""))]
+    rows = [("Load model", lambda i: secs(i["load"]) + (f" ({i['load_note']})" if i.get("load_note") else ""))]
     rows.append(("Synthesis, first run", lambda i: secs(stat(i, "total", "first"))))
     if n_runs > 1:
         rows.append((f"Synthesis, best of {n_runs}", lambda i: secs(stat(i, "total", "best"))))
         rows.append((f"Synthesis, mean of {n_runs}", lambda i: secs(stat(i, "total", "mean"))))
     rows += [
-        ("  acoustic model (best)", lambda i: "(incl. vocoder)" if i.get("model_incl_vocoder") else secs(stat(i, "model", "best"))),
-        ("  vocoder (best)", lambda i: "(in ONNX graph)" if i.get("model_incl_vocoder") else secs(stat(i, "vocoder", "best"))),
+        ("  acoustic model (best)", lambda i: "(incl. vocoder)" if i["vocoder_in_graph"] else secs(stat(i, "model", "best"))),
+        ("  vocoder (best)", lambda i: "(in ONNX graph)" if i["vocoder_in_graph"] else secs(stat(i, "vocoder", "best"))),
         ("  denoiser", lambda i: i["denoiser_note"] + (f", best {secs(stat(i, 'denoise', 'best'))}" if stat(i, "denoise", "best") is not None else "")),
         ("  decoder steps", lambda i: i["steps"]),
         ("Audio length", lambda i: f"{i['audio_secs']:.2f} s"),
         ("Real-time factor (best)", lambda i: f"{stat(i, 'total', 'best') / i['audio_secs']:.3f}"),
     ]
+    if columns[0][1]["load_rss"] is not None:
+        rows.append(("Memory: loading the model", lambda i: mb(i["load_rss"])))
+        rows.append(("Memory: during the runs", lambda i: mb(i["runs"][-1]["rss"] - i["rss_before_runs"])))
     if n_runs > 1:
         rows.append(("All runs (s)", lambda i: " ".join(f"{t:.2f}" for t in stats(i["runs"], "total")["all"])))
-        rows.append(("Memory after each run (MB)", lambda i: " ".join(f"{r['rss']:.0f}" for r in i["runs"]) if i["runs"][0].get("rss") else "-"))
+        if columns[0][1]["runs"][0].get("rss") is not None:
+            rows.append(("Process memory after each run (MB)", lambda i: " ".join(f"{r['rss']:.0f}" for r in i["runs"])))
 
     w0 = max(len(r[0]) for r in rows) + 2
     cells = [[fn(info) for _, info in columns] for _, fn in rows]
     widths = [max(len(title), *(len(c[k]) for c in cells)) + 3 for k, (title, _) in enumerate(columns)]
-    print("\n=== Timing" + (" (the first run includes one-off warm-up)" if n_runs > 1 else
-                            " (single run: use --runs 5 for a fairer comparison)") + " ===")
+    print("\n=== Timing and memory" + (" (the first run includes one-off warm-up)" if n_runs > 1 else
+                                       " (single run: use --runs 5 for a fairer comparison)") + " ===")
     print(" " * w0 + "".join(t.ljust(w) for (t, _), w in zip(columns, widths)))
     for (label, _), row in zip(rows, cells):
         print(label.ljust(w0) + "".join(c.ljust(w) for c, w in zip(row, widths)))
     print("Real-time factor = synthesis time / audio length (below 1 is faster than real time)")
-    if n_runs > 1 and columns[0][1]["runs"][0].get("rss") is not None:
-        print("Memory = whole process (both engines run in the same process, ONNX first, then PyTorch)")
 
 
 def print_trend(columns, n_runs):
@@ -180,226 +223,278 @@ def print_alignment(tokens):
             print(f"  {'-':>7} {'-':>7}  {t.get('input', '')} / {t.get('phonemes', '')}  (not aligned)")
 
 
-# --- voice: phonemizer + symbols from the server config ---
-voice_config, model_paths = find_voice_config(args.config, args.voice)
+# ---------- which setups, which files ----------
 
-onnx_path = args.onnx
-if onnx_path is None:
-    if not voice_config.get("onnx_model"):
-        sys.exit(f"Voice {args.voice} has no onnx_model in the config: give --onnx")
-    onnx_path = tools.find_file(voice_config["onnx_model"], model_paths)
-    if onnx_path is None:
-        sys.exit(f"Couldn't find {voice_config['onnx_model']} in {model_paths}")
+cfg_data, model_paths = read_config(args.config)
+voice_names = {"ckpt": args.ckpt_voice, "onnx_mel": args.onnx_mel_voice, "onnx_wav": args.onnx_wav_voice}
+path_args = {"ckpt": args.ckpt, "onnx_mel": args.onnx_mel, "onnx_wav": args.onnx_wav}
+voice_configs = {s: find_voice_config(cfg_data, n) for s, n in voice_names.items() if n}
+setups = [s for s in SETUPS if voice_names[s] or path_args[s]]
+if not setups:
+    sys.exit("Nothing to compare: give at least one of --ckpt_voice/--ckpt, --onnx_mel_voice/--onnx_mel, --onnx_wav_voice/--onnx_wav")
+if not voice_configs:
+    sys.exit("Give at least one voice (--ckpt_voice, --onnx_mel_voice or --onnx_wav_voice) for the phonemizer and symbols")
 
-# PyTorch voice for --compare (checked before running anything)
-torch_voice_config = None
-if args.compare:
-    torch_voice_name = args.torch_voice or (None if voice_config.get("onnx_model") else args.voice)
-    if torch_voice_name is None:
-        sys.exit(f"{args.voice} is an ONNX voice: --compare needs --torch_voice <voice with the PyTorch checkpoint>")
-    torch_voice_config, _ = find_voice_config(args.config, torch_voice_name)
-    if torch_voice_config.get("onnx_model"):
-        sys.exit(f"--torch_voice {torch_voice_name} is an ONNX voice (has onnx_model); give a PyTorch voice")
-v = config.voice_from_config(voice_config)
-v.enabled = True
-v.load_phonemizers(model_paths)
+base_config = next(voice_configs[s] for s in SETUPS if s in voice_configs)
+v = config.voice_from_config(base_config)
+for s, vc in voice_configs.items():
+    if list(config.voice_from_config(vc).symbols) != list(v.symbols):
+        sys.exit(f"Symbol sets of {base_config['name']} and {vc['name']} differ: phoneme ids wouldn't match")
+
+model_files = {}
+for s in setups:
+    if path_args[s]:
+        model_files[s] = find(path_args[s], f"{s} model")
+    else:
+        key = "model" if s == "ckpt" else "onnx_model"
+        if not voice_configs[s].get(key):
+            sys.exit(f"Voice {voice_names[s]} has no \"{key}\" (needed for setup {TITLES[s]})")
+        model_files[s] = find(voice_configs[s][key], f"{s} model")
+
+vocoder_file = None
+if "ckpt" in setups or "onnx_mel" in setups:
+    vocoder_name = args.vocoder or next((voice_configs[s].get("vocoder") for s in ["ckpt", "onnx_mel", "onnx_wav"]
+                                         if s in voice_configs and voice_configs[s].get("vocoder")), None)
+    if not vocoder_name:
+        sys.exit("Setups 1 and 2 need a vocoder: give --vocoder or add \"vocoder\" to the voice config")
+    vocoder_file = find(vocoder_name, "vocoder")
 
 speaking_rate = tools.get_or_else(args.speaking_rate, v.speaking_rate)
 temperature = tools.get_or_else(args.temperature, v.temperature)
 speaker = tools.get_or_else(args.speaker, v.speaker)
+steps = tools.get_or_else(args.steps, voice_configs.get("ckpt", base_config).get("steps"), v.steps)
+use_denoiser = not args.no_denoiser and bool(v.denoiser_strength) and v.denoiser_strength > 0
+n_runs = max(args.runs, 1)
 
-tokens = tools.input2tokens(args.input, args.input_type)
-tp = v.process_tokens(tokens)
+print(f"Setups: {', '.join(TITLES[s] for s in setups)}")
+for s in setups:
+    print(f"  {TITLES[s]}: {model_files[s]}")
+if vocoder_file:
+    print(f"  shared vocoder: {vocoder_file}")
+
+# ---------- input ----------
+
+v.enabled = True
+v.load_phonemizers(model_paths)
+tp = v.process_tokens(tools.input2tokens(args.input, args.input_type))
 print(f"Input phonemes: {tp['x_phones']}")
 
-# --- ONNX inference ---
-t0 = time.perf_counter()
-sess, how = onnx_session.open_session(onnx_path, threads=args.threads, use_cache=not args.no_cache,
-                                      cache_dir=voice_config.get("onnx_cache_dir"))
-onnx_load_secs = time.perf_counter() - t0
-onnx_load_note = how
-print(f"ONNX model: {onnx_path} ({how})")
-input_names = [i.name for i in sess.get_inputs()]
-output_names = [o.name for o in sess.get_outputs()]
-print(f"ONNX inputs: {input_names}  outputs: {output_names}")
+# ---------- load everything (memory measured per step) ----------
 
-inputs = {
-    "x": tp["x"].cpu().numpy().astype(np.int64),
-    "x_lengths": tp["x_lengths"].cpu().numpy().astype(np.int64),
-    "scales": np.array([temperature, speaking_rate], dtype=np.float32),
-}
-if "spks" in input_names:
-    if speaker is None:
-        sys.exit("This is a multi-speaker model: give --speaker (or set spk in the voice config)")
-    inputs["spks"] = np.array([speaker], dtype=np.int64)
-elif speaker is not None:
-    print(f"NB: speaker {speaker} ignored (single-speaker model)")
+vocoder = denoiser = None
+vocoder_load = vocoder_rss = None
+if vocoder_file:
+    r0, t0 = rss_mb(), time.perf_counter()
+    vocoder, denoiser = voice_mod.get_vocoder(vocoder_file, "cpu")
+    vocoder_load = time.perf_counter() - t0
+    vocoder_rss = None if r0 is None else rss_mb() - r0
+    print(f"Loaded shared vocoder in {vocoder_load:.2f} s" + (f" ({vocoder_rss:+.0f} MB)" if vocoder_rss is not None else ""))
 
-vocoder_in_graph = "wav" in output_names
-if not vocoder_in_graph:
-    # mel-only export: vocoder + denoiser in torch, as in the server (its load time counts as ONNX load time)
-    import torch
-    from matcha.cli import load_vocoder, to_waveform
-    vocoder_name = voice_config.get("vocoder") or (torch_voice_config or {}).get("vocoder")
-    if not vocoder_name:
-        sys.exit("Mel-only ONNX model (exported without a vocoder): add \"vocoder\" to the voice config")
-    vocoder_path = tools.find_file(vocoder_name, model_paths)
-    t0 = time.perf_counter()
-    vocoder, denoiser = load_vocoder(os.path.basename(vocoder_path), vocoder_path, "cpu")
-    onnx_load_secs += time.perf_counter() - t0
-    onnx_load_note += " + torch vocoder"
+models = {}
+loads = {}
+for s in setups:
+    r0, t0 = rss_mb(), time.perf_counter()
+    note = ""
+    if s == "ckpt":
+        models[s] = load_matcha(model_files[s], Path(model_files[s]), "cpu")
+        is_multi = models[s].n_spks > 1
+        note = "+ shared vocoder"
+    else:
+        sess, how = onnx_session.open_session(model_files[s], threads=args.threads, use_cache=not args.no_cache,
+                                              cache_dir=voice_configs.get(s, base_config).get("onnx_cache_dir"))
+        out_names = [o.name for o in sess.get_outputs()]
+        in_names = [i.name for i in sess.get_inputs()]
+        if s == "onnx_mel" and "wav" in out_names:
+            sys.exit(f"{model_files[s]} has the vocoder in the graph: use it for --onnx_wav, not --onnx_mel")
+        if s == "onnx_wav" and "wav" not in out_names:
+            sys.exit(f"{model_files[s]} outputs mel (no vocoder in the graph): use it for --onnx_mel, not --onnx_wav")
+        if "durations" not in out_names:
+            print(f"WARNING: {model_files[s]} has no 'durations' output (export with --with-durations) -- no alignment")
+        models[s] = (sess, in_names, out_names)
+        is_multi = "spks" in in_names
+        note = how + (" + shared vocoder" if s == "onnx_mel" else "")
+    if is_multi and speaker is None:
+        sys.exit(f"{TITLES[s]} is a multi-speaker model: give --speaker (or set spk in the voice config)")
+    loads[s] = {"load": time.perf_counter() - t0, "load_note": note,
+                "load_rss": None if r0 is None else rss_mb() - r0, "is_multi": is_multi}
 
-# denoiser for ONNX models with the vocoder in the graph: numpy version, as in the server
+# denoiser for setup 3: numpy version with the bias file, as in the server
 dn_bias = None
-dn_note = "yes (PyTorch, in vocoder time)"
-if vocoder_in_graph:
+dn_note_wav = "no (--no_denoiser)" if args.no_denoiser else "no (denoiser_strength 0)"
+if "onnx_wav" in setups and use_denoiser:
     import denoiser_np
-    if voice_config.get("onnx_denoiser_bias"):
-        bias_path = tools.find_file(voice_config["onnx_denoiser_bias"], model_paths)
+    vc = voice_configs.get("onnx_wav", base_config)
+    if vc.get("onnx_denoiser_bias"):
+        bias_path = find(vc["onnx_denoiser_bias"], "denoiser bias")
     else:
-        bias_path = str(Path(onnx_path).with_suffix(".denoiser.npy"))
-    if args.no_denoiser:
-        dn_note = "no (--no_denoiser)"
-    elif not v.denoiser_strength or v.denoiser_strength <= 0:
-        dn_note = "no (denoiser_strength 0)"
-    elif bias_path and os.path.isfile(bias_path):
+        bias_path = str(Path(model_files["onnx_wav"]).with_suffix(".denoiser.npy"))
+    if os.path.isfile(bias_path):
         dn_bias = denoiser_np.load_bias(bias_path)
-        dn_note = "yes (numpy)"
-        print(f"Denoiser bias: {bias_path} (strength {v.denoiser_strength})")
+        dn_note_wav = "yes (numpy)"
+        print(f"Denoiser bias for setup 3: {bias_path} (strength {v.denoiser_strength})")
     else:
-        dn_note = "no (no bias file)"
-        print(f"WARNING: no denoiser bias file ({bias_path}): create it with "
-              f"python make_denoiser_bias.py <vocoder checkpoint> {onnx_path}")
+        dn_note_wav = "no (no bias file)"
+        print(f"WARNING: no denoiser bias file ({bias_path}): setup 3 runs without denoiser. Create it with "
+              f"python make_denoiser_bias.py <vocoder checkpoint> {model_files['onnx_wav']}")
+dn_note_torch = "yes (PyTorch, in vocoder time)" if use_denoiser else dn_note_wav
 
-n_runs = max(args.runs, 1)
-print(f"Synthesizing with ONNX ({n_runs} run{'s' if n_runs > 1 else ''})...")
-onnx_runs = []
-for _ in range(n_runs):
+
+# ---------- synthesis ----------
+
+def torch_vocode(mel):
+    with torch.inference_mode():
+        return to_waveform(mel, vocoder, denoiser if use_denoiser else None, v.denoiser_strength).numpy()
+
+
+def run_ckpt():
+    model = models["ckpt"]
+    spks = torch.tensor([speaker]) if loads["ckpt"]["is_multi"] else None
     t0 = time.perf_counter()
-    outputs = dict(zip(output_names, sess.run(None, inputs)))
+    with torch.inference_mode():
+        out = model.synthesise(tp["x"], tp["x_lengths"], n_timesteps=steps, temperature=temperature,
+                               spks=spks, length_scale=speaking_rate, trim_silence=v.trim_silence)
     t1 = time.perf_counter()
-    if vocoder_in_graph:
-        wav_len = int(outputs["wav_lengths"][0])
-        wav = outputs["wav"][0][:wav_len]
+    wav = torch_vocode(out["mel"])
+    t2 = time.perf_counter()
+    durations = out["durations"][0].numpy() if out.get("durations") is not None else None
+    aligned = alignment.align(tp, out, v.id2symbol)
+    return wav, durations, aligned, {"model": t1 - t0, "vocoder": t2 - t1, "total": t2 - t0}
+
+
+def run_onnx(s):
+    sess, in_names, out_names = models[s]
+    inputs = {
+        "x": tp["x"].cpu().numpy().astype(np.int64),
+        "x_lengths": tp["x_lengths"].cpu().numpy().astype(np.int64),
+        "scales": np.array([temperature, speaking_rate], dtype=np.float32),
+    }
+    if "spks" in in_names:
+        inputs["spks"] = np.array([speaker], dtype=np.int64)
+    t0 = time.perf_counter()
+    out = dict(zip(out_names, sess.run(None, inputs)))
+    t1 = time.perf_counter()
+    timing = {"model": t1 - t0}
+    if s == "onnx_wav":
+        wav_len = int(out["wav_lengths"][0])
+        wav = out["wav"][0][:wav_len]
         mel_len = wav_len // HOP_LENGTH
         t2 = t1
         if dn_bias is not None:
             wav = denoiser_np.denoise(wav, dn_bias, v.denoiser_strength)
             t2 = time.perf_counter()
-        onnx_runs.append({"model": t1 - t0, "vocoder": None, "denoise": (t2 - t1) if dn_bias is not None else None,
-                          "total": t2 - t0, "rss": rss_mb()})
+            timing["denoise"] = t2 - t1
+        timing["total"] = t2 - t0
     else:
-        mel_len = int(outputs["mel_lengths"][0])
-        mel = torch.from_numpy(outputs["mel"][:, :, :mel_len])
-        with torch.inference_mode():
-            wav = to_waveform(mel, vocoder, denoiser, v.denoiser_strength).numpy()
+        mel_len = int(out["mel_lengths"][0])
+        wav = torch_vocode(torch.from_numpy(out["mel"][:, :, :mel_len]))
         t2 = time.perf_counter()
-        onnx_runs.append({"model": t1 - t0, "vocoder": t2 - t1, "total": t2 - t0, "rss": rss_mb()})
+        timing.update({"vocoder": t2 - t1, "total": t2 - t0})
+    durations = out["durations"][0] if "durations" in out else None
+    aligned = alignment.align_from_durations(tp, durations, mel_len, v.id2symbol) if durations is not None else None
+    return wav, durations, aligned, timing
 
-timing_columns = [("ONNX", {
-    "load": onnx_load_secs, "load_note": onnx_load_note, "runs": onnx_runs,
-    "audio_secs": len(wav) / SAMPLE_RATE, "model_incl_vocoder": vocoder_in_graph,
-    "denoiser": (not vocoder_in_graph) or dn_bias is not None, "denoiser_note": dn_note, "steps": "fixed at export",
-})]
-
-result = {
-    "input": args.input,
-    "input_type": args.input_type,
-    "speaking_rate": speaking_rate,
-    "temperature": temperature,
-    "speaker_id": speaker,
-    "phonemes": " ".join(w["phonemes"] for w in tp["words"]),
-    "audio": args.name + ".wav",
-}
-onnx_aligned = None
-if "durations" in outputs:
-    durations = outputs["durations"][0]
-    trimmed = durations[0] == 0  # without trimming, every duration is >= 1 frame
-    if v.trim_silence and not trimmed:
-        print("WARNING: voice config has trim_silence, but the model was exported without --trim-silence")
-    elif trimmed and not v.trim_silence:
-        print("NB: model was exported with --trim-silence, but the voice config doesn't use trim_silence")
-    onnx_aligned = alignment.align_from_durations(tp, durations, mel_len, v.id2symbol)
-    result["tokens"] = alignment.combine(tp["words"], onnx_aligned)
-    print("Alignment:")
-    print_alignment(result["tokens"])
-else:
-    print("WARNING: no 'durations' output (export with --with-durations) -- no alignment")
-    result["tokens"] = tp["words"]
 
 os.makedirs(args.output_dir, exist_ok=True)
-base = os.path.join(args.output_dir, args.name)
-write_outputs(base, wav, result, onnx_aligned is not None and len(onnx_aligned) == len(tp["words"]))
-print(f"Wrote {base}.wav/.json" + ("/.lab" if os.path.isfile(base + ".lab") else ""))
-
-# --- optional: compare with the PyTorch checkpoint ---
-if args.compare:
-    import torch
-    from matcha.cli import to_waveform
-    vt = config.voice_from_config(torch_voice_config)
-    print(f"\nLoading PyTorch checkpoint of voice {vt.name} for comparison...")
-    if list(vt.symbols) != list(v.symbols):
-        sys.exit(f"Symbol sets of {v.name} and {vt.name} differ: phoneme ids wouldn't match")
-    if vt.trim_silence != v.trim_silence:
-        print(f"NB: trim_silence differs: {v.name}={v.trim_silence}, {vt.name}={vt.trim_silence}")
-    t0 = time.perf_counter()
-    vt.load_models(model_paths)
-    torch_load_secs = time.perf_counter() - t0
-    spks = torch.tensor([speaker]) if "spks" in input_names else None
-
-    def torch_synth():
-        with torch.inference_mode():
-            return vt.matcha_model.synthesise(tp["x"], tp["x_lengths"], n_timesteps=vt.steps, temperature=temperature,
-                                              spks=spks, length_scale=speaking_rate, trim_silence=vt.trim_silence)
-
-    print(f"Synthesizing with PyTorch ({n_runs} run{'s' if n_runs > 1 else ''})...")
-    torch_runs = []
+results = {}
+columns = []
+for s in setups:
+    print(f"\nSynthesizing with {TITLES[s]} ({n_runs} run{'s' if n_runs > 1 else ''})...")
+    rss_before = rss_mb()
+    runs = []
     for _ in range(n_runs):
-        t0 = time.perf_counter()
-        out_t = torch_synth()
-        t1 = time.perf_counter()
-        with torch.inference_mode():
-            wav_t = to_waveform(out_t["mel"], vt.matcha_vocoder, vt.matcha_denoiser, vt.denoiser_strength).numpy()
-        t2 = time.perf_counter()
-        torch_runs.append({"model": t1 - t0, "vocoder": t2 - t1, "total": t2 - t0, "rss": rss_mb()})
-    sf.write(base + "_torch.wav", wav_t, SAMPLE_RATE, "PCM_24")
-    print(f"Wrote {base}_torch.wav")
+        wav, durations, aligned, timing = run_ckpt() if s == "ckpt" else run_onnx(s)
+        timing["rss"] = rss_mb()
+        runs.append(timing)
+    results[s] = {"durations": durations, "aligned": aligned}
 
-    timing_columns.append(("PyTorch", {
-        "load": torch_load_secs, "load_note": "", "runs": torch_runs,
-        "audio_secs": len(wav_t) / SAMPLE_RATE, "model_incl_vocoder": False,
-        "denoiser": True, "denoiser_note": "yes (PyTorch, in vocoder time)", "steps": str(vt.steps),
+    if durations is not None and s != "ckpt":
+        trimmed = durations[0] == 0  # without trimming, every duration is >= 1 frame
+        if trimmed != bool(v.trim_silence):
+            print(f"NB: {TITLES[s]} was exported {'with' if trimmed else 'without'} --trim-silence, "
+                  f"but the voice config has trim_silence {v.trim_silence} (used for the ckpt)")
+
+    result = {
+        "setup": TITLES[s], "model": model_files[s],
+        "input": args.input, "input_type": args.input_type,
+        "speaking_rate": speaking_rate, "temperature": temperature, "speaker_id": speaker,
+        "phonemes": " ".join(w["phonemes"] for w in tp["words"]),
+        "audio": f"{args.name}_{s}.wav",
+    }
+    if aligned is not None:
+        result["tokens"] = alignment.combine([dict(w) for w in tp["words"]], aligned)
+    else:
+        result["tokens"] = tp["words"]
+    base = os.path.join(args.output_dir, f"{args.name}_{s}")
+    write_lab = aligned is not None and len(aligned) == len(tp["words"])
+    write_outputs(base, wav, result, write_lab)
+    print(f"Wrote {base}.wav/.json" + ("/.lab" if write_lab else ""))
+    if s == setups[0] and aligned is not None:
+        print("Alignment:")
+        print_alignment(result["tokens"])
+
+    columns.append((TITLES[s], {
+        **loads[s], "runs": runs, "rss_before_runs": rss_before,
+        "audio_secs": len(wav) / SAMPLE_RATE, "vocoder_in_graph": s == "onnx_wav",
+        "denoiser_note": dn_note_wav if s == "onnx_wav" else dn_note_torch,
+        "steps": str(steps) if s == "ckpt" else "fixed at export",
     }))
 
-    if "durations" in outputs:
-        print("\n=== Alignment check (same phoneme durations -> same word timings) ===")
-        d_t = out_t["durations"][0].numpy()
-        d_o = outputs["durations"][0]
-        max_diff = float(np.abs(d_t - d_o).max()) if d_t.shape == d_o.shape else None
-        print(f"Phoneme durations, max difference PyTorch vs ONNX: {max_diff} frames"
-              + ("  OK" if max_diff is not None and max_diff < 1e-3 else "  MISMATCH"))
-        torch_aligned = alignment.align(tp, out_t, v.id2symbol)
-        same = torch_aligned == onnx_aligned
-        print(f"Word alignment PyTorch vs ONNX: {'identical' if same else 'DIFFERENT'}")
-        if not same:
-            print("  PyTorch:", torch_aligned)
-            print("  ONNX:   ", onnx_aligned)
 
-# --- timing summary ---
-print_timing_table(timing_columns, n_runs)
-print_trend(timing_columns, n_runs)
-if len(timing_columns) == 2:
-    o = stats(timing_columns[0][1]["runs"], "total")
-    t = stats(timing_columns[1][1]["runs"], "total")
-    field = "best" if n_runs > 1 else "first"
-    label = f"best of {n_runs}" if n_runs > 1 else "single run"
-    ratio = t[field] / o[field]
-    if ratio >= 1:
-        print(f"\n=> Synthesis ({label}): ONNX is {ratio:.2f}x as fast as PyTorch ({(1 - 1 / ratio) * 100:.0f}% less time)")
-    else:
-        print(f"\n=> Synthesis ({label}): PyTorch is {1 / ratio:.2f}x as fast as ONNX ({(1 - ratio) * 100:.0f}% less time)")
-    lo, lt = timing_columns[0][1]["load"], timing_columns[1][1]["load"]
-    print(f"=> Loading: {'ONNX' if lo < lt else 'PyTorch'} is faster ({min(lo, lt):.2f} s vs {max(lo, lt):.2f} s)")
-    if timing_columns[0][1]["denoiser"] != timing_columns[1][1]["denoiser"]:
-        reason = timing_columns[0][1]["denoiser_note"].removeprefix("no (").removesuffix(")")
-        print(f"   NB: ONNX ran without the denoiser ({reason}), so it did slightly less work")
+# ---------- alignment check ----------
+
+with_dur = [s for s in setups if results[s]["durations"] is not None]
+if len(with_dur) > 1:
+    print("\n=== Alignment check (same phoneme durations -> same word timings) ===")
+    ref = with_dur[0]
+    d_ref = results[ref]["durations"]
+    for s in with_dur[1:]:
+        d = results[s]["durations"]
+        max_diff = float(np.abs(d_ref - d).max()) if d_ref.shape == d.shape else None
+        same = results[ref]["aligned"] == results[s]["aligned"]
+        print(f"{TITLES[s]} vs {TITLES[ref]}: phoneme durations max difference {max_diff} frames"
+              + ("  OK" if max_diff is not None and max_diff < 1e-3 else "  MISMATCH")
+              + f"; word alignment {'identical' if same else 'DIFFERENT'}")
+        if not same:
+            print(f"  {TITLES[ref]}:", results[ref]["aligned"])
+            print(f"  {TITLES[s]}:", results[s]["aligned"])
+print("(Audio differs between setups anyway: the decoder starts from random noise)")
+
+
+# ---------- summary ----------
+
+print_table(columns, n_runs)
+if vocoder_file:
+    print(f"Shared vocoder (setups 1 and 2, loaded once): {vocoder_load:.2f} s" +
+          (f", {vocoder_rss:+.0f} MB" if vocoder_rss is not None else ""))
+if columns[0][1]["load_rss"] is not None:
+    print("Memory = growth of the whole process (all setups run in one process, in the order shown;\n"
+          "         freed memory isn't always returned to the OS, so treat the figures as approximate)")
+print_trend(columns, n_runs)
+
+field = "best" if n_runs > 1 else "first"
+label = f"best of {n_runs}" if n_runs > 1 else "single run"
+times = {title: stats(info["runs"], "total")[field] for title, info in columns}
+fastest = min(times, key=times.get)
+print(f"\n=> Synthesis ({label}): fastest is {fastest} ({times[fastest]:.3f} s)")
+for title, t in times.items():
+    if title != fastest:
+        print(f"   {title}: {t / times[fastest]:.2f}x the time")
+loads_s = {title: info["load"] for title, info in columns}
+print("=> Loading: " + ", ".join(f"{t} {x:.2f} s" for t, x in loads_s.items())
+      + (f" (+ shared vocoder {vocoder_load:.2f} s once)" if vocoder_file else ""))
+if use_denoiser and "onnx_wav" in setups and dn_bias is None:
+    print("   NB: setup 3 ran without the denoiser (no bias file), so it did slightly less work")
+
+# memory per voice: what N voices cost in each setup (N voices sharing one vocoder in setups 1 and 2)
+if columns[0][1]["load_rss"] is not None:
+    print("\n=> Memory per voice (loading + growth during the runs; rough estimate):")
+    per_voice = {}
+    for s, (title, info) in zip(setups, columns):
+        per_voice[s] = info["load_rss"] + (info["runs"][-1]["rss"] - info["rss_before_runs"])
+        extra = f" + {vocoder_rss:.0f} MB once for the shared vocoder" if s != "onnx_wav" and vocoder_rss is not None else ""
+        print(f"   {title}: {per_voice[s]:.0f} MB per voice{extra}")
+    if "onnx_mel" in per_voice and "onnx_wav" in per_voice and vocoder_rss is not None:
+        for n in (2, 5, 10):
+            mel_total = n * per_voice["onnx_mel"] + vocoder_rss
+            wav_total = n * per_voice["onnx_wav"]
+            print(f"   {n} voices: ONNX mel + shared vocoder ~{mel_total:.0f} MB, ONNX incl. vocoder ~{wav_total:.0f} MB")
