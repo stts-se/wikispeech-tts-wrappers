@@ -23,6 +23,21 @@ log.debug("    ... Matcha imports completed")
 
 from collections import OrderedDict
 from dataclasses import dataclass, asdict
+
+# Vocoders are shared between voices: (real path, device) -> (vocoder, denoiser).
+# Voices are loaded under load_lock and inference runs under inference_lock (matcha_server.py),
+# and neither the vocoder nor the denoiser keeps state between calls, so one copy is enough.
+_VOCODER_CACHE = {}
+
+def get_vocoder(vocoder_path, device):
+    key = (os.path.realpath(vocoder_path), str(device))
+    if key in _VOCODER_CACHE:
+        log.info(f"Reusing loaded vocoder {vocoder_path} ({device})")
+    else:
+        # the file name must be the vocoder name (hifigan_univ_v1 or hifigan_T2_v1), as before
+        _VOCODER_CACHE[key] = load_vocoder(os.path.basename(vocoder_path), vocoder_path, device)
+    return _VOCODER_CACHE[key]
+
 @dataclass
 class Voice:
     name: str
@@ -140,9 +155,8 @@ class Voice:
         if self.vocoder is None:
             raise Exception(f"Couldn't find vocoder {self.config['vocoder']} for voice {self.name}. Looked in {model_paths}")
         checkpoint_path = Path(self.model)
-        vocoder_name = os.path.basename(self.vocoder) # equals self.config['vocoder'] ?
         self.matcha_model = load_matcha(self.model, checkpoint_path, self.device)
-        self.matcha_vocoder, self.matcha_denoiser = load_vocoder(vocoder_name, self.vocoder, self.device)
+        self.matcha_vocoder, self.matcha_denoiser = get_vocoder(self.vocoder, self.device)
 
 
     def load_onnx_model(self, model_paths):
@@ -190,7 +204,7 @@ class Voice:
             self.vocoder=tools.find_file(self.config['vocoder'], model_paths)
             if self.vocoder is None:
                 raise Exception(f"Couldn't find vocoder {self.config['vocoder']} for voice {self.name}. Looked in {model_paths}")
-            self.matcha_vocoder, self.matcha_denoiser = load_vocoder(os.path.basename(self.vocoder), self.vocoder, self.device)
+            self.matcha_vocoder, self.matcha_denoiser = get_vocoder(self.vocoder, self.device)
 
     def validate(self, fail_on_error = True):
         if self.speaking_rate < -1.0 or self.speaking_rate > 5.0:

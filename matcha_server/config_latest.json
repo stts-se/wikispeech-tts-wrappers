@@ -69,12 +69,40 @@
             "trim_silence": true
 	},
 	{
-	    "name": "sv_vc_m2f_onnx",
-	    "_comment": "ONNX version of sv_vc_m2f. Export (from matcha_server, venv active): python -m matcha.onnx.export ~/.local/share/matcha_tts/sv_vc_female_mart2han.ckpt ~/.local/share/matcha_tts/sv_vc_female_mart2han.onnx --n-timesteps 10 --with-durations --trim-silence --vocoder-name hifigan_univ_v1 --vocoder-checkpoint-path ~/.local/share/matcha_tts/hifigan_univ_v1 -- steps and trim_silence are fixed at export. If you export without the vocoder (mel output), add \"vocoder\": \"hifigan_univ_v1\" so the server can run it in PyTorch.",
+	    "name": "sv_vc_m2f_onnx_vocod",
+	    "_comment": "ONNX version of sv_vc_m2f including vocoder. Export (from matcha_server, venv active): python -m matcha.onnx.export ~/.local/share/matcha_tts/sv_vc_female_mart2han.ckpt ~/.local/share/matcha_tts/sv_vc_female_mart2han_vocod.onnx --n-timesteps 10 --with-durations --trim-silence --vocoder-name hifigan_univ_v1 --vocoder-checkpoint-path ~/.local/share/matcha_tts/hifigan_univ_v1",
 	    "enabled": true,
 	    "load_on_startup": false,
-	    "onnx_model": "sv_vc_female_mart2han.onnx",
+	    "onnx_model": "sv_vc_female_mart2han_vocod.onnx",
 	    "onnx_threads": 0,
+	    "phonemizers": [
+		{
+		    "name": "sv_se_braxen_full_sv",
+		    "type": "deep_phonemizer",
+		    "lang": "sv",
+		    "model": "dp_single_char_swe_sv.pt"
+		}
+	    ],
+	    "symbols": {
+		"pad": "_",
+		"punctuation" : ";:,.!?¡¿—…\"«»“” ",
+		"letters" : "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+		"letters_ipa": "#`°ˈ̝̯aAãæÆⱭbɕdðɖeEəɛƐfghɧIɪjklɭmnɳŋoOøØŒɶɔɵprRɾsʂʃtʈuUʉɄʊƱvwYʏʒθ"
+	    },
+	    "speaking_rate": 0.75,
+            "denoiser_strength": 0.00025,
+            "temperature": 0.667,
+            "batch_size": 32,
+            "trim_silence": true
+	},
+	{
+	    "name": "sv_vc_m2f_onnx_novocod",
+	    "_comment": "ONNX version of sv_vc_m2f without vocoder. Export (from matcha_server, venv active): python -m matcha.onnx.export sv_vc_female_mart2han.ckpt sv_vc_female_mart2han_novocod.onnx --n-timesteps 10 --with-durations --trim-silence",
+	    "enabled": true,
+	    "load_on_startup": false,
+	    "onnx_model": "sv_vc_female_mart2han_novocod.onnx",
+	    "onnx_threads": 0,
+	    "vocoder": "hifigan_univ_v1",
 	    "phonemizers": [
 		{
 		    "name": "sv_se_braxen_full_sv",
