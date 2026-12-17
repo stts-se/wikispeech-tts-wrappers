@@ -102,5 +102,16 @@
 	"to": "0|||nodelim 6"
       }
     ]
+  },
+  {
+    "rule_type": "token",
+    "input": "^([12][0-9]{3})/([12][0-9]{3})$",
+    "output": "\\1 \\2",
+    "tests": [
+      {
+	"from": "pandemin 2020/2021",
+	"to": "pandemin 2020 2021"
+      }
+    ]
   }
 ]

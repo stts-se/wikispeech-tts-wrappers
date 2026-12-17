@@ -99,5 +99,16 @@
         "to": "Gorilla versus Bear"
       }
     ]
+  },
+  {
+    "rule_type": "acronym",
+    "input": "EES",
+    "output": "EES|||spellout",
+    "tests": [
+      {
+        "from": "Detta enligt EES.",
+        "to": "Detta enligt EES|||spellout."
+      }
+    ]
   }
 ]

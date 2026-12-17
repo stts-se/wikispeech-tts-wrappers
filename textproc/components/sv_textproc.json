@@ -163,11 +163,11 @@
     {
       "rule_type": "utterance",
       "input": "\\b([0-9]+)[  ]+([0-9]{3})\\b",
-      "output": "\\1\\2",
+      "output": "\\1\\2|||ruleset=spellout-numbering",
       "tests": [
         {
           "from": "1 000",
-          "to": "1000"
+          "to": "1000|||ruleset=spellout-numbering"
         }
       ]
     },
@@ -222,6 +222,28 @@
         {
           "from": "3+ ord",
           "to": "3 plus ord"
+        }
+      ]
+    },
+    {
+      "rule_type": "utterance",
+      "input": "\\b([0-9.,]+) *[-−]($| | *([0-9.,]+)) år",
+      "output": "\\1 till \\2 år",
+      "tests": [
+        {
+          "from": "2−3 år",
+          "to": "2 till 3 år"
+        }
+      ]
+    },
+    {
+      "rule_type": "utterance",
+	"input": "\\b([12][0-9]{3}) *[-−] *([12][0-9]{3})\\b",
+      "output": "\\1 till \\2",
+      "tests": [
+        {
+          "from": "Kring 2020-2021",
+          "to": "Kring 2020 till 2021"
         }
       ]
     },
@@ -319,7 +341,8 @@
     },
     {
       "rule_type": "token",
-      "input": "^([12][1-9][0-9]{2})$",
+      "description": "1100-1999 are read as years: 1994 -> nitton-hundra-nittio-fyra",
+      "input": "^(1[1-9][0-9]{2})$",
       "output": "\\1|||year",
       "tests": [
         {
@@ -329,6 +352,22 @@
         {
           "from": "Året var 1994.",
           "to": "Året var 1994|||year ."
+        }
+      ]
+    },
+    {
+      "rule_type": "token",
+      "description": "2000-2099 are read as cardinals, also when they are years: 2025 -> två-tusen-tjugo-fem",
+      "input": "^(20[0-9]{2})$",
+      "output": "\\1|||ruleset=spellout-numbering",
+      "tests": [
+        {
+          "from": "Året var 2025",
+          "to": "Året var 2025|||ruleset=spellout-numbering"
+        },
+        {
+          "from": "Året var 2000.",
+          "to": "Året var 2000|||ruleset=spellout-numbering ."
         }
       ]
     },
@@ -612,6 +651,10 @@
     {
       "from": "Det var den 31, inte den 30.",
       "to": "Det var den trettio-första, inte den trettionde."
+    },
+    {
+      "from": "Det kostade 2 500 kr.",
+      "to": "Det kostade två-tusen-fem-hundra kronor."
     }
   ]
 }
