@@ -160,7 +160,7 @@
     },
     {
       "rule_type": "token",
-      "input": "^(US)$",
+      "input": "^(US|EES|EU|UN)$",
       "output": "\\1|||spellout",
       "tests": [
         {

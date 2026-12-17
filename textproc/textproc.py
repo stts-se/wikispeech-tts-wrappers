@@ -459,14 +459,34 @@ class Textproc:
                 word2, tags = self.process_numeral(word)
             else:
                 word2, tags = word, []
-            if "spellout" in tags and self.rbnf_compound_delimiter is not None:
-                word2 = self.rbnf_compound_delimiter.join(list(word2))
+            if "spellout" in tags and len(word2) > 1:
+                res.extend(self.spellout_subtokens(word2, tags, prepunct, postpunct))
+                continue
             w = {"input": t, "word": word2}
             if tags:
                 w["tags"] = tags
             if prepunct:
                 w["prepunct"] = prepunct
             if postpunct:
+                w["postpunct"] = postpunct
+            res.append(w)
+        return res
+
+    @staticmethod
+    def spellout_subtokens(word: str, tags: list, prepunct: str, postpunct: str):
+        """A word tagged spellout (e.g. CC|||spellout) is split into one sub-token per
+        character, so that each character can be looked up on its own in the lexicon.
+        Prepunct goes on the first sub-token, postpunct on the last. A nodelim tag
+        only applies to the last sub-token (the characters are always separated)."""
+        res = []
+        chars = list(word)
+        for i, c in enumerate(chars):
+            first, last = i == 0, i == len(chars) - 1
+            sub_tags = [tg for tg in tags if tg != "nodelim" or last]
+            w = {"input": (prepunct if first else "") + c + (postpunct if last else ""), "word": c, "tags": sub_tags}
+            if first and prepunct:
+                w["prepunct"] = prepunct
+            if last and postpunct:
                 w["postpunct"] = postpunct
             res.append(w)
         return res
