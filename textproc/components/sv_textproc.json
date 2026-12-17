@@ -249,28 +249,27 @@
     },
     {
       "rule_type": "utterance",
-      "input": "\\b([0-9.,]+) *[-−]($| | *([0-9.,]+))",
-      "output": "\\1 minus \\2",
+      "input": "\\b([0-9.,]+) *[-−] *([0-9.,]+)\\b",
+      "output": "\\1 till \\2",
       "tests": [
         {
-          "from": "3−2",
-          "to": "3 minus 2"
-        },
-        {
-          "from": "3−2",
-          "to": "3 minus 2"
-        },
-        {
-          "from": "3-2",
-          "to": "3 minus 2"
-        },
+          "from": "2−3",
+          "to": "2 till 3"
+        }
+      ]
+    },
+    {
+      "rule_type": "utterance",
+      "input": "\\b([0-9.,]+) *[-−]($| | *([.,]+))",
+      "output": "\\1 \\2",
+      "tests": [
         {
           "from": "3- säger jag",
-          "to": "3 minus säger jag"
+          "to": "3 säger jag"
         },
         {
           "from": "3-",
-          "to": "3 minus"
+          "to": "3"
         }
       ]
     },
@@ -489,6 +488,30 @@
           "to": "Wifi 11"
         }
       ]
+    },
+    {
+      "rule_type": "token",
+      "input": "§",
+      "ignore_case": true,
+      "output": " paragraf ",
+      "tests": [
+        {
+          "from": "§15",
+          "to": "paragraf 15"
+        }
+      ]
+    },
+    {
+      "rule_type": "token",
+      "input": "=",
+      "ignore_case": true,
+      "output": " likamed ",
+      "tests": [
+        {
+          "from": "=15",
+          "to": "likamed 15"
+        }
+      ]
     }
   ],
   "tests": [
@@ -655,6 +678,23 @@
     {
       "from": "Det kostade 2 500 kr.",
       "to": "Det kostade två-tusen-fem-hundra kronor."
+    },
+    {
+      "from": "Det fanns 2-3 stycken",
+      "to": "Det fanns två till tre stycken"
+    },
+    {
+      "from": "Det fanns 2-",
+      "to": "Det fanns två"
+    },
+    {
+	"from": "Hastigheten var 100 km/h",
+        "to": "Hastigheten var ett-hundra kilometer i timmen"
+    },
+    {
+	"from": "Festen började kl 20",
+        "to": "Festen började klockan tjugo"
     }
+
   ]
 }

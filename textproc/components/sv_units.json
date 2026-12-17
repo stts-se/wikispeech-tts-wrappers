@@ -12,6 +12,47 @@
   },
   {
     "rule_type": "abbrev",
+    "input": "no[.]? ({numeric})",
+    "output": "nummer \\1",
+    "tests": [
+      {
+        "from": "No. 10",
+        "to": "nummer 10"
+      },
+      {
+        "from": "No 10",
+        "to": "nummer 10"
+      },
+      {
+        "from": "gno 10",
+        "to": "gno 10"
+      }
+    ]
+  },
+  {
+    "rule_type": "abbrev",
+    "input": "kl ({numeric})",
+    "output": "klockan \\1",
+    "tests": [
+      {
+        "from": "kl 20",
+        "to": "klockan 20"
+      }
+    ]
+  },
+  {
+    "rule_type": "abbrev",
+    "input": "km/h",
+    "output": "kilometer i timmen",
+    "tests": [
+      {
+        "from": "10 km/h",
+        "to": "10 kilometer i timmen"
+      }
+    ]
+  },
+  {
+    "rule_type": "abbrev",
     "input": "({numeric}) kHz",
     "output": "\\1 kilohertz",
     "tests": [
