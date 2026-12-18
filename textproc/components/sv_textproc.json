@@ -694,6 +694,18 @@
     {
 	"from": "Festen började kl 20",
         "to": "Festen började klockan tjugo"
+    },
+    {
+	"from": "Rekordet är -43°",
+        "to": "Rekordet är minus fyrtio-tre grader"
+    },
+    {
+	"from": "Rekordet är -43°C",
+        "to": "Rekordet är minus fyrtio-tre grader Celsius"
+    },
+    {
+	"from": "Rekordet är -43°F",
+        "to": "Rekordet är minus fyrtio-tre grader Fahrenheit"
     }
 
   ]
