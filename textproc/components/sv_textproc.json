@@ -184,7 +184,7 @@
     },
     {
       "rule_type": "utterance",
-      "input": "\\b(SS|AA|SA|CC)\\b",
+      "input": "\\b(SS|AA|SA|CC|IF|AB)\\b",
       "output": "\\1|||spellout",
       "ignore_case": false,
       "tests": [

@@ -16,6 +16,17 @@
   },
   {
     "rule_type": "utterance",
+    "input": "\\b1 miljon\\b",
+    "output": "en miljon",
+    "tests": [
+      {
+	"from": "Det finns 1 miljon älgar",
+	"to": "Det finns en miljon älgar"
+      }
+    ]
+  },
+  {
+    "rule_type": "utterance",
     "input": "\\b([0-9]+)[.][0]",
     "output": "\\1 punkt 0",
     "tests": [

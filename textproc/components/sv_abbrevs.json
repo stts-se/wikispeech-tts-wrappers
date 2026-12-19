@@ -30,6 +30,18 @@
     ]
   },
   {
+  "rule_type": "acronym",
+      "input": "WHO",
+      "ignore_case": false,
+      "output": "VHO|||spellout",
+      "tests": [
+	  {
+              "from": "Det sköttes av WHO",
+              "to": "Det sköttes av VHO|||spellout"
+	  }
+    ]
+  },
+  {
     "rule_type": "acronym",
     "input": "bl a",
     "output": "bland annat",
@@ -102,8 +114,8 @@
   },
   {
     "rule_type": "acronym",
-    "input": "EES",
-    "output": "EES|||spellout",
+      "input": "EES",
+      "output": "EES|||spellout",
     "tests": [
       {
         "from": "Detta enligt EES.",
